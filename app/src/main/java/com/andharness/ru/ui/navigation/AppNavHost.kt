@@ -162,7 +162,10 @@ fun AppNavHost(
             ChatScreen(
                 chatId = chatId,
                 onBack = { backOr(AppDestination.CHATS) },
-                highlightMessageId = deepLinkHighlight?.takeIf { it.chatId == chatId }?.messageId
+                highlightMessageId = deepLinkHighlight?.takeIf { it.chatId == chatId }?.messageId,
+                onOpenProvider = {
+                    navController.navigate(AppDestination.PROVIDER_CONNECTION) { launchSingleTop = true }
+                }
             )
         }
 

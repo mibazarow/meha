@@ -83,7 +83,9 @@ internal fun MessageBubble(
      */
     displayedContent: String = message.content,
     /** True while the answer is still being written: shows the trailing cursor, hides «Озвучить». */
-    isStreaming: Boolean = false
+    isStreaming: Boolean = false,
+    /** Opens the provider screen from an actionable API-error answer; null hides the action. */
+    onOpenProvider: (() -> Unit)? = null
 ) {
     val isUser = message.role == "user"
     val bubbleColors = LocalBubbleColors.current
@@ -186,6 +188,27 @@ internal fun MessageBubble(
                 }
                 if (isStreaming) {
                     BlinkingCursor()
+                }
+                if (!isUser &&
+                    !isStreaming &&
+                    onOpenProvider != null &&
+                    ChatErrorHints.shouldOfferProviderFix(displayedContent)
+                ) {
+                    androidx.compose.material3.Surface(
+                        onClick = onOpenProvider,
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer,
+                        contentColor = MaterialTheme.colorScheme.onPrimaryContainer,
+                        modifier = Modifier.padding(top = 2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.chat_error_open_provider),
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontWeight = androidx.compose.ui.text.font.FontWeight.SemiBold
+                            ),
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp)
+                        )
+                    }
                 }
                 // Bottom meta row: compact actions + the HH:mm timestamp, pinned to the bubble's
                 // end so a short bubble never stretches to make the timestamp fit.

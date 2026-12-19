@@ -30,6 +30,8 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -43,6 +45,7 @@ import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -50,6 +53,8 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -58,9 +63,12 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.andharness.ru.R
@@ -111,7 +119,8 @@ private val GoldSendBrush = Brush.linearGradient(
 @Composable
 internal fun ChatComposer(
     state: ChatUiState,
-    viewModel: ChatViewModel
+    viewModel: ChatViewModel,
+    focusRequestTick: Int = 0
 ) {
     val context = LocalContext.current
 
@@ -263,6 +272,15 @@ internal fun ChatComposer(
         )
     }
 
+    val keyboardController = LocalSoftwareKeyboardController.current
+    val inputFocusRequester = remember { FocusRequester() }
+    LaunchedEffect(focusRequestTick) {
+        if (focusRequestTick > 0) {
+            inputFocusRequester.requestFocus()
+            keyboardController?.show()
+        }
+    }
+
     // Animated border: calm hairline at rest, green (theme primary) while typing.
     val inputInteraction = remember { MutableInteractionSource() }
     val inputFocused by inputInteraction.collectIsFocusedAsState()
@@ -393,7 +411,21 @@ internal fun ChatComposer(
                     .fillMaxWidth()
                     .minimumInteractiveComponentSize()
                     .heightIn(min = 48.dp)
-                    .testTag("chat_composer_input")
+                    .focusRequester(inputFocusRequester)
+                    .testTag("chat_composer_input"),
+                keyboardOptions = KeyboardOptions(
+                    capitalization = KeyboardCapitalization.Sentences,
+                    imeAction = ImeAction.Send
+                ),
+                keyboardActions = KeyboardActions(
+                    onSend = {
+                        if (!state.isStreaming &&
+                            (state.input.isNotBlank() || state.attachments.isNotEmpty())
+                        ) {
+                            viewModel.send()
+                        }
+                    }
+                )
             )
         }
         Spacer(modifier = Modifier.width(8.dp))

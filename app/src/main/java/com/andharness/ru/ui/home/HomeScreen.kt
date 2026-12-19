@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -15,6 +16,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.List
 import androidx.compose.material.icons.filled.Build
 import androidx.compose.material.icons.filled.Call
@@ -117,6 +119,13 @@ fun HomeScreen(
                 title = stringResource(R.string.app_name),
                 onBack = onBack
             )
+        },
+        bottomBar = {
+            HomeBottomBar(
+                onOpenChats = onChats,
+                onOpenSettings = onSettings,
+                onOpenProvider = onProviderConnection
+            )
         }
     ) { innerPadding ->
         Column(
@@ -206,12 +215,6 @@ fun HomeScreen(
                 tracker = homeTracker,
                 itemKey = "home_section_more"
             ) {
-                SettingsClickRow(
-                    title = stringResource(R.string.home_row_provider),
-                    subtitle = stringResource(R.string.home_row_provider_sub),
-                    leadingIcon = Icons.Filled.Build,
-                    onClick = onProviderConnection
-                )
                 SettingsClickRow(
                     title = stringResource(R.string.home_row_database),
                     subtitle = stringResource(R.string.home_row_database_sub),
@@ -333,7 +336,9 @@ private fun HomeStatusPanel(
             modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
         )
         androidx.compose.material3.Surface(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .clickable(role = Role.Button, onClick = onConfigure),
             shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
             color = container,
             contentColor = ink,
@@ -385,6 +390,11 @@ private fun HomeStatusPanel(
                             )
                         }
                     }
+                    androidx.compose.material3.Icon(
+                        imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                        contentDescription = null,
+                        tint = ink.copy(alpha = 0.65f)
+                    )
                 }
                 if (!configured) {
                     com.andharness.ru.ui.components.PrimaryGradientButton(

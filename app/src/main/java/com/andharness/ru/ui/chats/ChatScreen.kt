@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -55,6 +56,7 @@ fun ChatScreen(
     chatId: Long,
     onBack: () -> Unit,
     highlightMessageId: Long? = null,
+    onOpenProvider: () -> Unit = {},
     viewModel: ChatViewModel = hiltViewModel()
 ) {
     val state by viewModel.uiState.collectAsStateWithLifecycle()
@@ -64,6 +66,10 @@ fun ChatScreen(
     // exits search mode and hands this message id to the transcript, which scrolls to it once.
     // `null` means "no pending scroll".
     var searchScrollMessageId by remember { mutableStateOf<Long?>(null) }
+
+    // Bumped when an empty-state suggestion fills the composer, so the input grabs focus and the
+    // keyboard opens ready to edit/send that prompt.
+    var composerFocusTick by remember { mutableIntStateOf(0) }
 
     // Reference clock for the search-result time labels, captured once per visit (like the chat
     // list).
@@ -355,7 +361,12 @@ fun ChatScreen(
                 onSearchScrollConsumed = { searchScrollMessageId = null },
                 markwon = markwon,
                 onSpeak = viewModel::speakMessage,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                onSuggestionClick = { prompt ->
+                    viewModel.onInputChange(prompt)
+                    composerFocusTick++
+                },
+                onOpenProvider = onOpenProvider
             )
 
             // §19.2: staged attachments are shown as tiles above the input until the message is sent.
@@ -367,7 +378,11 @@ fun ChatScreen(
                 )
             }
 
-            ChatComposer(state = state, viewModel = viewModel)
+            ChatComposer(
+                state = state,
+                viewModel = viewModel,
+                focusRequestTick = composerFocusTick
+            )
         }
     }
 }

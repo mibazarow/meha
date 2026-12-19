@@ -2,6 +2,7 @@ package com.andharness.ru.ui.chats
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -21,17 +22,22 @@ import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.painter.Painter
-import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.customActions
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -120,6 +126,7 @@ private fun ChatSearchResultRow(
  * background with hairline separators added by the list, replacing the old edge-to-edge zebra
  * stripes.
  */
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun ChatListRow(
     row: ChatListRow,
@@ -131,6 +138,7 @@ internal fun ChatListRow(
     val chat = row.chat
     val isPinned = chat.pinnedAt > 0L
     val lastActivityAt = row.lastMessage?.createdAt ?: chat.updatedAt
+    var menuOpen by remember { mutableStateOf(false) }
 
     Row(
         modifier = Modifier
@@ -156,54 +164,132 @@ internal fun ChatListRow(
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Text(
-                text = chatPreviewText(row.lastMessage),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-        Spacer(modifier = Modifier.width(8.dp))
-        Column(
-            horizontalAlignment = Alignment.End,
-            verticalArrangement = Arrangement.spacedBy(2.dp)
-        ) {
-            Text(
-                text = formatChatListTime(lastActivityAt, now),
-                style = MaterialTheme.typography.labelSmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                modifier = Modifier.padding(end = 8.dp)
-            )
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(0.dp),
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                RowIconAction(
-                    painter = painterResource(
-                        if (isPinned) R.drawable.ic_pin else R.drawable.ic_pin_outline
-                    ),
-                    contentDescription = if (isPinned) {
-                        stringResource(R.string.chat_unpin_cd)
-                    } else {
-                        stringResource(R.string.chat_pin_cd)
-                    },
-                    tint = if (isPinned) {
-                        MaterialTheme.colorScheme.primary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
-                    },
-                    onClick = onPin
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (isPinned) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_pin),
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(13.dp)
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                }
+                Text(
+                    text = chatPreviewText(row.lastMessage),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f, fill = false)
                 )
-                RowIconAction(
-                    painter = rememberVectorPainter(Icons.Filled.Delete),
-                    contentDescription = stringResource(R.string.chat_delete_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
-                    onClick = onRequestDelete
+                Spacer(modifier = Modifier.width(8.dp))
+                Text(
+                    text = formatChatListTime(lastActivityAt, now),
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1
                 )
             }
         }
+        Spacer(modifier = Modifier.width(6.dp))
+        // Secondary actions live behind a long-press instead of two always-visible buttons, so the
+        // title and preview own the full row width. Long-press is also exposed to TalkBack as a
+        // custom action, and the row's click still opens the chat.
+        val actionsLabel = stringResource(R.string.chat_row_actions_cd)
+        Box(
+            modifier = Modifier
+                .size(36.dp)
+                .clip(CircleShape)
+                .combinedClickable(
+                    onClick = onClick,
+                    onLongClick = { menuOpen = true },
+                    onLongClickLabel = actionsLabel
+                )
+                .semantics {
+                    customActions = listOf(
+                        CustomAccessibilityAction(actionsLabel) {
+                            menuOpen = true
+                            true
+                        }
+                    )
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_more_vert),
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
+                modifier = Modifier.size(18.dp)
+            )
+            RowActionsMenu(
+                expanded = menuOpen,
+                isPinned = isPinned,
+                onDismiss = { menuOpen = false },
+                onPin = {
+                    menuOpen = false
+                    onPin()
+                },
+                onDelete = {
+                    menuOpen = false
+                    onRequestDelete()
+                }
+            )
+        }
+    }
+}
+
+/**
+ * Long-press menu of a chat row: Pin / Unpin and Delete. Delete opens the existing confirmation
+ * dialog (the destructive action keeps the `error` role).
+ */
+@Composable
+private fun RowActionsMenu(
+    expanded: Boolean,
+    isPinned: Boolean,
+    onDismiss: () -> Unit,
+    onPin: () -> Unit,
+    onDelete: () -> Unit,
+    modifier: Modifier = Modifier
+) {
+    androidx.compose.material3.DropdownMenu(
+        expanded = expanded,
+        onDismissRequest = onDismiss,
+        modifier = modifier
+    ) {
+        androidx.compose.material3.DropdownMenuItem(
+            text = {
+                Text(
+                    stringResource(
+                        if (isPinned) R.string.chat_unpin_cd else R.string.chat_pin_cd
+                    )
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    painter = painterResource(
+                        if (isPinned) R.drawable.ic_pin else R.drawable.ic_pin_outline
+                    ),
+                    contentDescription = null
+                )
+            },
+            onClick = onPin
+        )
+        androidx.compose.material3.DropdownMenuItem(
+            text = {
+                Text(
+                    stringResource(R.string.settings_delete),
+                    color = MaterialTheme.colorScheme.error
+                )
+            },
+            leadingIcon = {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error
+                )
+            },
+            onClick = onDelete
+        )
     }
 }
 
@@ -254,33 +340,6 @@ private fun ChatMonogram(
             ),
             color = ink,
             modifier = Modifier.clearAndSetSemantics { }
-        )
-    }
-}
-
-/**
- * An always-visible row action: a 20dp glyph in a 48dp accessible touch target; the nested click
- * consumes the tap so it never opens the chat.
- */
-@Composable
-private fun RowIconAction(
-    painter: Painter,
-    contentDescription: String,
-    tint: Color,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .size(48.dp)
-            .clip(CircleShape)
-            .clickable(onClick = onClick),
-        contentAlignment = Alignment.Center
-    ) {
-        Icon(
-            painter = painter,
-            contentDescription = contentDescription,
-            tint = tint,
-            modifier = Modifier.size(20.dp)
         )
     }
 }

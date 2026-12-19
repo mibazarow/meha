@@ -248,6 +248,12 @@
     <string name="chat_day_today">Today</string>
     <string name="chat_day_yesterday">Yesterday</string>
     <string name="chat_scroll_to_bottom_cd">Jump to latest messages</string>
+    <string name="chat_empty_title">What can I do?</string>
+    <string name="chat_empty_subtitle">Describe a task in plain words and Meha will do it on your phone.</string>
+    <string name="chat_suggestion_files">What is in the Downloads folder?</string>
+    <string name="chat_suggestion_sms">Go through my latest SMS</string>
+    <string name="chat_suggestion_reminder">Remind me to drink water at 15:00</string>
+    <string name="chat_error_open_provider">Check the provider</string>
     <string name="chat_search_label">Search chats</string>
     <string name="chat_search_title_match">Title match</string>
     <string name="chat_delete_dialog_text">Do you really want to delete this chat? This action is irreversible.</string>
@@ -256,6 +262,7 @@
     <string name="chat_pin_cd">Pin</string>
     <string name="chat_unpin_cd">Unpin</string>
     <string name="chat_delete_cd">Delete chat</string>
+    <string name="chat_row_actions_cd">Chat actions</string>
     <string name="chat_no_messages">No messages</string>
     <string name="chat_preview_you_prefix">You: %1$s</string>
 

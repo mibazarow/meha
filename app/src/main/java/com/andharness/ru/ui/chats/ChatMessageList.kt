@@ -11,14 +11,18 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FloatingActionButtonDefaults
+import androidx.compose.material3.Icon
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
@@ -67,7 +71,9 @@ internal fun ChatMessageList(
     onSearchScrollConsumed: () -> Unit,
     markwon: Markwon,
     onSpeak: (String) -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onSuggestionClick: (String) -> Unit = {},
+    onOpenProvider: (() -> Unit)? = null
 ) {
     val visibleMessages = ChatTranscriptVisibility.visible(state.messages, state.streamingMessageId)
     val listState = rememberLazyListState()
@@ -131,11 +137,18 @@ internal fun ChatMessageList(
         onSearchScrollConsumed()
     }
 
+    val showEmptyState = visibleMessages.isEmpty() &&
+        !showStreamingBubble &&
+        !activityVisible
+
     Box(
         modifier = modifier
             .fillMaxWidth()
             .enterAnimation()
     ) {
+        if (showEmptyState) {
+            EmptyChatState(onSuggestionClick = onSuggestionClick)
+        }
         LazyColumn(
             state = listState,
             modifier = Modifier.fillMaxSize(),
@@ -230,7 +243,8 @@ internal fun ChatMessageList(
                             message = message,
                             markwon = markwon,
                             onSpeak = onSpeak,
-                            modifier = enterModifier
+                            modifier = enterModifier,
+                            onOpenProvider = onOpenProvider
                         )
                     }
                 }
@@ -274,6 +288,77 @@ internal fun ChatMessageList(
                     tint = MaterialTheme.colorScheme.onSurface,
                     modifier = Modifier.padding(0.dp)
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EmptyChatState(onSuggestionClick: (String) -> Unit) {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 28.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        com.andharness.ru.ui.components.MehaMark(size = 68.dp)
+        androidx.compose.foundation.layout.Spacer(
+            modifier = Modifier.height(18.dp)
+        )
+        Text(
+            text = stringResource(R.string.chat_empty_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.onSurface,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        androidx.compose.foundation.layout.Spacer(
+            modifier = Modifier.height(8.dp)
+        )
+        Text(
+            text = stringResource(R.string.chat_empty_subtitle),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        androidx.compose.foundation.layout.Spacer(
+            modifier = Modifier.height(22.dp)
+        )
+        listOf(
+            R.string.chat_suggestion_files,
+            R.string.chat_suggestion_sms,
+            R.string.chat_suggestion_reminder
+        ).forEach { res ->
+            val prompt = stringResource(res)
+            Surface(
+                onClick = { onSuggestionClick(prompt) },
+                shape = androidx.compose.foundation.shape.RoundedCornerShape(18.dp),
+                color = scheme.surfaceContainerLow,
+                contentColor = scheme.onSurface,
+                border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.7f)),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(vertical = 4.dp)
+            ) {
+                Row(
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = prompt,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = scheme.onSurface,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Icon(
+                        painter = painterResource(R.drawable.ic_arrow_forward),
+                        contentDescription = null,
+                        tint = scheme.onSurfaceVariant,
+                        modifier = Modifier.size(18.dp)
+                    )
+                }
             }
         }
     }
