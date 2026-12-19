@@ -144,6 +144,7 @@ fun CommunicationsScreen(
             }
 
             OutlinedTextField(
+                shape = MaterialTheme.shapes.extraSmall,
                 value = state.query,
                 onValueChange = viewModel::onQueryChange,
                 label = { Text(stringResource(R.string.comm_search_label)) },

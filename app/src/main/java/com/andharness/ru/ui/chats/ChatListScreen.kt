@@ -4,13 +4,16 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
@@ -148,15 +151,39 @@ fun ChatListScreen(
             // measured height. `statusBarsPadding()` "adds padding to accommodate the status bars
             // insets":
             // https://developer.android.com/reference/kotlin/androidx/compose/foundation/layout/statusBarsPadding.modifier
-            ChatSearchField(
-                query = state.query,
-                onQueryChange = viewModel::onQueryChange,
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(start = 16.dp, end = 16.dp, top = 5.dp, bottom = 6.dp)
-                    .height(42.dp)
-            )
+                    .padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+            ) {
+                androidx.compose.foundation.layout.Row(
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    com.andharness.ru.ui.components.MehaMark(size = 38.dp)
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = stringResource(R.string.app_name),
+                            style = MaterialTheme.typography.headlineMedium,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
+                        Text(
+                            text = stringResource(R.string.chat_header_agent),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
+                Spacer(modifier = Modifier.height(12.dp))
+                ChatSearchField(
+                    query = state.query,
+                    onQueryChange = viewModel::onQueryChange,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(46.dp)
+                )
+            }
         },
         bottomBar = {
             ChatListBottomBar(
@@ -187,12 +214,28 @@ fun ChatListScreen(
                         onChatClick = onChatClick
                     )
                 } else if (state.chats.isEmpty()) {
-                    Text(
-                        text = stringResource(R.string.chat_list_empty),
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.align(Alignment.Center)
-                    )
+                    Column(
+                        modifier = Modifier
+                            .align(Alignment.Center)
+                            .padding(horizontal = 36.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
+                    ) {
+                        com.andharness.ru.ui.components.MehaMark(size = 76.dp)
+                        Spacer(modifier = Modifier.height(18.dp))
+                        Text(
+                            text = stringResource(R.string.chat_list_empty),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(
+                            text = stringResource(R.string.chat_list_empty_hint),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                        )
+                    }
                 } else {
                     LazyColumn(
                         modifier = Modifier.fillMaxSize(),
@@ -208,25 +251,31 @@ fun ChatListScreen(
                             items = state.chats,
                             key = { _, row -> row.chat.id }
                         ) { index, row ->
-                            // Каскадный вход строки (03-chats.html: `and-fade-up` + задержки). Шапка,
-                            // строка поиска и нижняя панель находятся в Scaffold и входной анимации
-                            // не имеют.
+                            // Каскадный вход строки (and-fade-up + задержки); шапка, поиск и
+                            // нижний док живут в Scaffold и входной анимации не имеют.
                             Column(
-                                modifier = Modifier.enterAnimation(
-                                    index = index,
-                                    tracker = rowTracker,
-                                    itemKey = row.chat.id
-                                )
+                                modifier = Modifier
+                                    .animateItem()
+                                    .enterAnimation(
+                                        index = index,
+                                        tracker = rowTracker,
+                                        itemKey = row.chat.id
+                                    )
                             ) {
                                 ChatListRow(
                                     row = row,
                                     now = now,
-                                    // Zebra striping: 1-based even rows (index 1, 3, …) are tinted.
-                                    isZebra = index % 2 == 1,
                                     onClick = { onChatClick(row.chat.id) },
                                     onPin = { viewModel.togglePin(row.chat.id) },
                                     onRequestDelete = { pendingDelete = row }
                                 )
+                                if (index < state.chats.lastIndex) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 74.dp, end = 16.dp),
+                                        thickness = androidx.compose.ui.unit.Dp.Hairline,
+                                        color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+                                    )
+                                }
                             }
                         }
                     }

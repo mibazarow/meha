@@ -104,6 +104,7 @@ fun PeopleScreen(
             }
 
             OutlinedTextField(
+                shape = MaterialTheme.shapes.extraSmall,
                 value = state.query,
                 onValueChange = viewModel::onQueryChange,
                 label = { Text(stringResource(R.string.people_search_label)) },

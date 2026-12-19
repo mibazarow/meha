@@ -138,6 +138,7 @@ class ChatViewModel @Inject constructor(
                         error = error,
                         pendingPermission = status.pendingPermission.takeIf { forThisChat },
                         toolActivity = status.toolActivity.takeIf { forThisChat },
+                        toolSteps = if (forThisChat) status.toolSteps else emptyList(),
                         contextCompaction = status.contextCompaction && forThisChat,
                         providerSlow = status.providerSlow && forThisChat,
                         providerThinking = status.providerThinking && forThisChat,

@@ -124,10 +124,9 @@ fun AccentPanel(
                 )
             }
             Text(
-                text = label.uppercase(),
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontWeight = FontWeight.SemiBold,
-                    letterSpacing = AppTokens.CapsSpacing
+                text = label,
+                style = MaterialTheme.typography.labelLarge.copy(
+                    fontWeight = FontWeight.SemiBold
                 ),
                 color = colors.label
             )

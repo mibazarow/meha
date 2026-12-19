@@ -5,9 +5,22 @@ import android.content.pm.PackageManager
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,11 +30,13 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextField
 import androidx.compose.material3.TextFieldDefaults
@@ -35,8 +50,11 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
@@ -47,6 +65,9 @@ import androidx.compose.ui.unit.dp
 import androidx.core.content.FileProvider
 import com.andharness.ru.R
 import com.andharness.ru.domain.chat.PhotoCapture
+import com.andharness.ru.ui.components.AppDurationFastMillis
+import com.andharness.ru.ui.components.AppDurationMediumMillis
+import com.andharness.ru.ui.components.AppEasingOut
 import com.andharness.ru.ui.theme.BrandGold
 import com.andharness.ru.ui.theme.BrandGoldBright
 import com.andharness.ru.ui.theme.BrandGoldDeep
@@ -242,19 +263,48 @@ internal fun ChatComposer(
         )
     }
 
+    // Animated border: calm hairline at rest, green (theme primary) while typing.
+    val inputInteraction = remember { MutableInteractionSource() }
+    val inputFocused by inputInteraction.collectIsFocusedAsState()
+    val fieldBorder by animateColorAsState(
+        targetValue = if (inputFocused) {
+            MaterialTheme.colorScheme.primary.copy(alpha = 0.65f)
+        } else {
+            MaterialTheme.colorScheme.outlineVariant
+        },
+        animationSpec = tween(AppDurationMediumMillis, easing = AppEasingOut),
+        label = "composerFieldBorder"
+    )
+
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 10.dp),
         verticalAlignment = Alignment.Bottom
     ) {
         val isStreamingForInput = state.isStreaming
         Box {
+            val attachInteraction = remember { MutableInteractionSource() }
+            val attachPressed by attachInteraction.collectIsPressedAsState()
+            val attachScale by animateFloatAsState(
+                targetValue = if (attachPressed) 0.92f else 1f,
+                animationSpec = tween(AppDurationFastMillis, easing = AppEasingOut),
+                label = "attachPressScale"
+            )
             Box(
                 modifier = Modifier
-                    .size(50.dp)
-                    .background(MaterialTheme.colorScheme.surfaceVariant, CircleShape)
-                    .clickable(enabled = !isStreamingForInput) {
+                    .size(48.dp)
+                    .graphicsLayer {
+                        scaleX = attachScale
+                        scaleY = attachScale
+                    }
+                    .clip(CircleShape)
+                    .background(MaterialTheme.colorScheme.surfaceContainerHigh, CircleShape)
+                    .clickable(
+                        interactionSource = attachInteraction,
+                        indication = null,
+                        enabled = !isStreamingForInput
+                    ) {
                         viewModel.clearAttachmentNotice()
                         attachMenuOpen = true
                     },
@@ -263,8 +313,12 @@ internal fun ChatComposer(
                 Icon(
                     painter = painterResource(R.drawable.ic_attach_file),
                     contentDescription = stringResource(R.string.chat_composer_attach_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(26.dp)
+                    tint = if (isStreamingForInput) {
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.38f)
+                    } else {
+                        MaterialTheme.colorScheme.onSurfaceVariant
+                    },
+                    modifier = Modifier.size(24.dp)
                 )
             }
             DropdownMenu(
@@ -293,8 +347,6 @@ internal fun ChatComposer(
                     text = { Text(stringResource(R.string.chat_composer_attach_camera)) },
                     onClick = {
                         attachMenuOpen = false
-                        // CAMERA is a runtime permission; request it in context and only
-                        // then open the capture. https://developer.android.com/training/permissions/requesting
                         val granted = context.checkSelfPermission(
                             Manifest.permission.CAMERA
                         ) == PackageManager.PERMISSION_GRANTED
@@ -308,54 +360,59 @@ internal fun ChatComposer(
             }
         }
         Spacer(modifier = Modifier.width(8.dp))
-        TextField(
-            value = state.input,
-            onValueChange = viewModel::onInputChange,
-            placeholder = { Text(stringResource(R.string.chat_composer_placeholder)) },
-            enabled = !state.isStreaming,
-            maxLines = 5,
-            // Filled, rounded field per the design (`--r-xl`, `--md-surface-container-high`
-            // equivalent kept theme-driven via `surfaceContainerLow`). The filled indicator
-            // shares the container colour, so the field reads as borderless.
-            shape = MaterialTheme.shapes.extraLarge,
-            colors = TextFieldDefaults.colors(
-                focusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                unfocusedContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                disabledContainerColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                focusedTextColor = MaterialTheme.colorScheme.onSurface,
-                unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
-                disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
-                cursorColor = MaterialTheme.colorScheme.primary,
-                focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
-                focusedIndicatorColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                unfocusedIndicatorColor = MaterialTheme.colorScheme.surfaceContainerLow,
-                disabledIndicatorColor = MaterialTheme.colorScheme.surfaceContainerLow
-            ),
-            modifier = Modifier
-                .weight(1f)
-                .minimumInteractiveComponentSize()
-                .heightIn(min = 50.dp)
-                .testTag("chat_composer_input")
-        )
+        Surface(
+            modifier = Modifier.weight(1f),
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surfaceContainerLow,
+            border = BorderStroke(1.dp, fieldBorder)
+        ) {
+            TextField(
+                value = state.input,
+                onValueChange = viewModel::onInputChange,
+                placeholder = { Text(stringResource(R.string.chat_composer_placeholder)) },
+                enabled = !state.isStreaming,
+                maxLines = 5,
+                interactionSource = inputInteraction,
+                shape = RoundedCornerShape(26.dp),
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = Color.Transparent,
+                    unfocusedContainerColor = Color.Transparent,
+                    disabledContainerColor = Color.Transparent,
+                    focusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    unfocusedTextColor = MaterialTheme.colorScheme.onSurface,
+                    disabledTextColor = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.38f),
+                    cursorColor = MaterialTheme.colorScheme.primary,
+                    focusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    unfocusedPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    disabledPlaceholderColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                    focusedIndicatorColor = Color.Transparent,
+                    unfocusedIndicatorColor = Color.Transparent,
+                    disabledIndicatorColor = Color.Transparent
+                ),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .minimumInteractiveComponentSize()
+                    .heightIn(min = 48.dp)
+                    .testTag("chat_composer_input")
+            )
+        }
         Spacer(modifier = Modifier.width(8.dp))
         val isStreaming = state.isStreaming
         val canSend = state.input.isNotBlank() || state.attachments.isNotEmpty()
-        // Single contextual trailing action (Telegram-style). `state.input` is the single source of
-        // truth for which action it shows: with something to send it is Send, otherwise the mic.
-        // While streaming it is always Stop generation.
         val showMic = !isStreaming && !canSend
-        // D2: the send action carries the brand gradient; the streaming stop state falls back to
-        // `error`, and the inactive mic state uses the theme's surfaceVariant. The gradient is gold
-        // in the light theme, green in the dark; the theme signal is the resolved `surface` luminance
-        // (same pattern as `AccentPanel`).
-        // https://developer.android.com/reference/kotlin/androidx/compose/ui/graphics/package-summary#(androidx.compose.ui.graphics.Color).luminance()
         val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         val brandGradient = if (darkTheme) GreenSendBrush else GoldSendBrush
+
+        val actionInteraction = remember { MutableInteractionSource() }
+        val actionPressed by actionInteraction.collectIsPressedAsState()
+        val actionScale by animateFloatAsState(
+            targetValue = if (actionPressed) 0.92f else 1f,
+            animationSpec = tween(AppDurationFastMillis, easing = AppEasingOut),
+            label = "composerActionPressScale"
+        )
         Box(
             modifier = Modifier
-                .size(50.dp)
+                .size(48.dp)
                 .testTag(
                     when {
                         isStreaming -> "chat_stop_button"
@@ -363,6 +420,11 @@ internal fun ChatComposer(
                         else -> "chat_send_button"
                     }
                 )
+                .graphicsLayer {
+                    scaleX = actionScale
+                    scaleY = actionScale
+                }
+                .clip(CircleShape)
                 .background(
                     brush = when {
                         isStreaming -> SolidColor(MaterialTheme.colorScheme.error)
@@ -370,24 +432,14 @@ internal fun ChatComposer(
                             if (listening) {
                                 MaterialTheme.colorScheme.primary
                             } else {
-                                MaterialTheme.colorScheme.surfaceVariant
+                                MaterialTheme.colorScheme.surfaceContainerHigh
                             }
                         )
                         canSend -> brandGradient
-                        else -> SolidColor(MaterialTheme.colorScheme.surfaceVariant)
+                        else -> SolidColor(MaterialTheme.colorScheme.surfaceContainerHigh)
                     },
                     shape = CircleShape
                 )
-                // The gesture depends on the state: the mic uses press-and-hold
-                // (`detectTapGestures(onPress = …)` with `tryAwaitRelease` — start on press, stop on
-                // release, cancel on an aborted gesture) while send/stop stay a plain `clickable`.
-                // References:
-                // - detectTapGestures / tryAwaitRelease (press-and-hold):
-                //   https://developer.android.com/reference/kotlin/androidx/compose/foundation/gestures/package-summary#detectTapGestures(kotlinx.coroutines.CoroutineScope,androidx.compose.ui.input.pointer.PointerInputScope,kotlin.coroutines.SuspendFunction1,kotlin.coroutines.SuspendFunction1,kotlin.coroutines.SuspendFunction1)
-                // - Modifier.pointerInput:
-                //   https://developer.android.com/reference/kotlin/androidx/compose/ui/input/pointer/package-summary#pointerInput
-                // - Modifier.clickable:
-                //   https://developer.android.com/reference/kotlin/androidx/compose/foundation/package-summary#clickable
                 .then(
                     if (showMic) {
                         Modifier.pointerInput(showMic) {
@@ -400,46 +452,64 @@ internal fun ChatComposer(
                             )
                         }
                     } else {
-                        Modifier.clickable(enabled = isStreaming || canSend) {
+                        Modifier.clickable(
+                            interactionSource = actionInteraction,
+                            indication = null,
+                            enabled = isStreaming || canSend
+                        ) {
                             if (isStreaming) viewModel.stopGeneration() else viewModel.send()
                         }
                     }
                 ),
             contentAlignment = Alignment.Center
         ) {
-            when {
-                isStreaming -> Icon(
-                    painter = painterResource(R.drawable.ic_stop),
-                    contentDescription = stringResource(R.string.chat_composer_stop_cd),
-                    tint = MaterialTheme.colorScheme.onError,
-                    modifier = Modifier.size(22.dp)
-                )
-                showMic -> Icon(
-                    painter = painterResource(R.drawable.ic_mic),
-                    contentDescription = stringResource(
-                        if (listening) {
-                            R.string.chat_dictation_listening_cd
+            AnimatedContent(
+                targetState = when {
+                    isStreaming -> 0
+                    showMic -> 1
+                    else -> 2
+                },
+                transitionSpec = {
+                    (fadeIn(tween(AppDurationFastMillis + 40, easing = AppEasingOut)) +
+                        scaleIn(tween(AppDurationFastMillis + 40, easing = AppEasingOut), initialScale = 0.75f))
+                        .togetherWith(fadeOut(tween(AppDurationFastMillis / 2)) + scaleOut(targetScale = 0.85f, animationSpec = tween(AppDurationFastMillis / 2)))
+                },
+                label = "composerActionIcon"
+            ) { mode ->
+                when (mode) {
+                    0 -> Icon(
+                        painter = painterResource(R.drawable.ic_stop),
+                        contentDescription = stringResource(R.string.chat_composer_stop_cd),
+                        tint = MaterialTheme.colorScheme.onError,
+                        modifier = Modifier.size(22.dp)
+                    )
+                    1 -> Icon(
+                        painter = painterResource(R.drawable.ic_mic),
+                        contentDescription = stringResource(
+                            if (listening) {
+                                R.string.chat_dictation_listening_cd
+                            } else {
+                                R.string.chat_composer_dictate_cd
+                            }
+                        ),
+                        tint = if (listening) {
+                            MaterialTheme.colorScheme.onPrimary
                         } else {
-                            R.string.chat_composer_dictate_cd
-                        }
-                    ),
-                    tint = if (listening) {
-                        MaterialTheme.colorScheme.onPrimary
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(24.dp)
-                )
-                else -> Icon(
-                    painter = painterResource(R.drawable.ic_send),
-                    contentDescription = stringResource(R.string.overlay_quick_ask_send),
-                    tint = if (canSend) {
-                        if (darkTheme) OnPrimaryGradient else OnBrandGold
-                    } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
-                    },
-                    modifier = Modifier.size(24.dp)
-                )
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(24.dp)
+                    )
+                    else -> Icon(
+                        painter = painterResource(R.drawable.ic_send),
+                        contentDescription = stringResource(R.string.overlay_quick_ask_send),
+                        tint = if (canSend) {
+                            if (darkTheme) OnPrimaryGradient else OnBrandGold
+                        } else {
+                            MaterialTheme.colorScheme.onSurfaceVariant
+                        },
+                        modifier = Modifier.size(24.dp)
+                    )
+                }
             }
         }
     }
@@ -448,6 +518,7 @@ internal fun ChatComposer(
         Text(
             text = state.error!!,
             color = MaterialTheme.colorScheme.error,
+            style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)
         )
     }

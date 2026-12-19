@@ -9,6 +9,11 @@ data class AgentStatus(
     val pendingPermission: String? = null,
     val toolActivity: ToolActivity? = null,
     /**
+     * All tool steps of the CURRENT turn, newest last, for the chat's animated activity timeline
+     * (labels only — names and states, never arguments). Cleared when the turn finalizes.
+     */
+    val toolSteps: List<ToolStep> = emptyList(),
+    /**
      * In-flight assistant text of the current run. Tools persist text to the database on a throttle,
      * so the UI overlays this value on the streaming message to keep the visible answer in sync
      * between writes (`null` when no run is streaming).

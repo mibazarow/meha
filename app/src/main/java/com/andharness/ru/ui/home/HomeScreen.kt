@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
@@ -37,9 +36,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
@@ -51,7 +53,9 @@ import com.andharness.ru.ui.components.InternalTopBar
 import com.andharness.ru.ui.settings.SettingsClickRow
 import com.andharness.ru.ui.settings.SettingsSection
 import com.andharness.ru.ui.theme.AlwaysDarkSurface
+import com.andharness.ru.ui.theme.AlwaysDarkSurfaceInk
 import com.andharness.ru.ui.theme.BrandGold
+import com.andharness.ru.ui.theme.BrandGreen
 import com.andharness.ru.ui.theme.OnBrandGold
 
 /** The author's website shown in the footer; the URL and its label are locale-independent. */
@@ -137,19 +141,30 @@ fun HomeScreen(
                     )
             )
 
+            val homeDark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
+            val mainContainer = if (homeDark) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                BrandGold
+            }
+            val mainInk = if (homeDark) {
+                MaterialTheme.colorScheme.onPrimaryContainer
+            } else {
+                OnBrandGold
+            }
             HomeSection(
                 label = stringResource(R.string.home_section_main),
                 index = 1,
                 tracker = homeTracker,
                 itemKey = "home_section_main",
-                containerColor = BrandGold
+                containerColor = mainContainer
             ) {
                 SettingsClickRow(
                     title = stringResource(R.string.home_row_chats),
                     subtitle = stringResource(R.string.home_row_chats_sub),
                     leadingIcon = Icons.AutoMirrored.Filled.List,
                     onClick = onChats,
-                    contentColor = OnBrandGold
+                    contentColor = mainInk
                 )
             }
 
@@ -301,46 +316,84 @@ private fun HomeStatusPanel(
     onConfigure: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    SettingsSection(
-        title = stringResource(R.string.home_section_connection),
-        modifier = modifier,
-        containerColor = AlwaysDarkSurface
-    ) {
-        Row(
+    val scheme = MaterialTheme.colorScheme
+    val dark = scheme.surface.luminance() < 0.5f
+    val container = if (dark) scheme.surfaceContainerLow else AlwaysDarkSurface
+    val ink = if (dark) scheme.onSurface else AlwaysDarkSurfaceInk
+    val dotColor = if (configured) BrandGreen else BrandGold
+    val stateLabel = stringResource(
+        if (configured) R.string.home_status_ready else R.string.home_status_not_configured
+    )
+    Column(modifier = modifier.fillMaxWidth()) {
+        Text(
+            text = stringResource(R.string.home_section_connection),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.onSurface,
+            modifier = Modifier.padding(start = 4.dp, bottom = 8.dp)
+        )
+        androidx.compose.material3.Surface(
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(24.dp),
+            color = container,
+            contentColor = ink,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (dark) scheme.outlineVariant.copy(alpha = 0.7f) else Color.Transparent
+            ),
+            shadowElevation = 2.dp
         ) {
-            Box(
+            Column(
                 modifier = Modifier
-                    .size(8.dp)
-                    .background(
-                        color = if (configured) {
-                            BrandGold
-                        } else {
-                            BrandGold.copy(alpha = 0.6f)
-                        },
-                        shape = CircleShape
+                    .fillMaxWidth()
+                    .padding(18.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    com.andharness.ru.ui.components.MehaMark(size = 46.dp)
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(8.dp)
+                                    .background(dotColor, CircleShape)
+                            )
+                            Text(
+                                text = stateLabel,
+                                style = MaterialTheme.typography.labelLarge,
+                                fontWeight = FontWeight.SemiBold,
+                                color = ink
+                            )
+                        }
+                        if (status.isNotEmpty()) {
+                            Text(
+                                text = status,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = ink.copy(alpha = 0.72f),
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+                if (!configured) {
+                    com.andharness.ru.ui.components.PrimaryGradientButton(
+                        text = stringResource(R.string.home_configure),
+                        onClick = onConfigure,
+                        modifier = Modifier.fillMaxWidth()
                     )
-            )
-            if (status.isNotEmpty()) {
-                Text(
-                    text = status,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = Color.White,
-                    modifier = Modifier.weight(1f)
-                )
-            } else {
-                Spacer(modifier = Modifier.weight(1f))
+                }
             }
-        }
-        if (!configured) {
-            SettingsClickRow(
-                title = stringResource(R.string.home_configure),
-                leadingIcon = Icons.Filled.Settings,
-                onClick = onConfigure,
-                contentColor = Color.White
-            )
         }
     }
 }

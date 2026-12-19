@@ -131,6 +131,7 @@ fun MemoryScreen(
             }
 
             OutlinedTextField(
+                shape = MaterialTheme.shapes.extraSmall,
                 value = state.query,
                 onValueChange = viewModel::onQueryChange,
                 label = { Text(stringResource(R.string.memory_search_label)) },

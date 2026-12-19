@@ -25,6 +25,7 @@ import com.andharness.ru.ui.theme.BrandGreen
 import com.andharness.ru.ui.theme.BrandGreenBright
 import com.andharness.ru.ui.theme.BrandGreenDeep
 import com.andharness.ru.ui.theme.OnBrandGold
+import com.andharness.ru.ui.theme.OnPrimaryGradient
 import com.andharness.ru.ui.theme.PillShape
 
 // Allocation strategy: the CTA stops are fixed brand tokens from `ui/theme/Color.kt` (no theme or
@@ -87,7 +88,7 @@ fun PrimaryGradientButton(
             shape = shape,
             colors = ButtonDefaults.buttonColors(
                 containerColor = Color.Transparent,
-                contentColor = if (dark) Color.White else OnBrandGold,
+                contentColor = if (dark) OnPrimaryGradient else OnBrandGold,
                 disabledContainerColor = Color.Transparent,
                 disabledContentColor = scheme.onSurface.copy(alpha = AppTokens.DisabledContentAlpha)
             ),

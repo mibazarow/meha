@@ -202,6 +202,7 @@ private fun SkillEditDialog(
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.extraSmall,
                     value = name,
                     onValueChange = { name = it },
                     label = { Text(stringResource(R.string.skills_edit_name)) },
@@ -210,6 +211,7 @@ private fun SkillEditDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.extraSmall,
                     value = description,
                     onValueChange = { description = it },
                     label = { Text(stringResource(R.string.skills_edit_description)) },
@@ -269,6 +271,7 @@ private fun SkillRunDialog(
             ) {
                 skill.parameters.forEach { parameter ->
                     OutlinedTextField(
+                        shape = MaterialTheme.shapes.extraSmall,
                         value = values[parameter.name].orEmpty(),
                         onValueChange = { values[parameter.name] = it },
                         label = {

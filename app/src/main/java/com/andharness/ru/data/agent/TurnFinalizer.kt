@@ -75,6 +75,7 @@ class TurnFinalizer @Inject constructor(
             isStreaming = false,
             pendingPermission = null,
             toolActivity = null,
+            toolSteps = emptyList(),
             // The persisted message is now authoritative; drop the streaming overlay.
             streamingMessageId = null,
             streamingText = null,

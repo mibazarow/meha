@@ -1,7 +1,20 @@
 package com.andharness.ru.ui.chats
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Search
@@ -9,70 +22,77 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.andharness.ru.R
-import com.andharness.ru.ui.theme.AlwaysDarkSurface
-import com.andharness.ru.ui.theme.AlwaysDarkSurfaceInk
+import com.andharness.ru.ui.components.MehaMark
+import com.andharness.ru.ui.components.rememberMotionDurationScale
 
 /**
- * The chat top bar: a plain back arrow («крылышко») on the left, the current chat name in a rounded
- * pill next to it, and a single search action on the right. A search action opens the in-chat
- * search bar (redesign §4 «Экран чата», phase 9); chat settings, the theme control (phase 1) and
- * the hands-free voice toggle (phase 5) all remain removed.
- *
- * Source citations for the Compose controls used:
- * - `TopAppBar` with `title`, `navigationIcon` and `actions` (the search `IconButton`), and the
- *   fact that app bars are hosted by `Scaffold`, which owns the status-bar insets:
- *   https://developer.android.com/develop/ui/compose/components/app-bars
- * - Status-bar / system insets in Compose (the app bar applies them; the Scaffold `innerPadding`
- *   is consumed by the content below):
- *   https://developer.android.com/develop/ui/compose/layouts/insets
- * - `IconButton` (48 dp accessible touch target wrapping the back arrow and the search action):
- *   https://developer.android.com/develop/ui/compose/components/icon-button
- * - `Surface` (the chat-name pill; `shape` + explicit `color`/`contentColor`), `RoundedCornerShape`
-  *   (`percent = 50` gives the pill). The pill is ALWAYS dark — it uses the fixed theme tokens
-  *   [AlwaysDarkSurface] / [AlwaysDarkSurfaceInk] (the same dark fill/ink as the chat-list bottom
-  *   bar) instead of the
- *   theme `surfaceVariant`/`onSurfaceVariant`, so it renders identically in light and dark:
- *   https://developer.android.com/reference/kotlin/androidx/compose/material3/package-summary
- *   https://developer.android.com/develop/ui/compose/graphics/draw/shapes
- *   https://developer.android.com/develop/ui/compose/designsystems/material3#color-scheme
- * - `androidx.compose.ui.graphics.Color` (fixed literal colours that ignore the active theme):
- *   https://developer.android.com/reference/kotlin/androidx/compose/ui/graphics/Color
+ * The chat top bar: back arrow, the brand mark beside the chat title, a live second line
+ * ("работает" with a softly pulsing green dot while the agent runs, otherwise "ИИ-агент") and the
+ * single search action. The conversation stays the focal point; the header simply tells the user
+ * whether Меха is working right now.
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun ChatTopBar(
     title: String,
     onBack: () -> Unit,
-    onSearchClick: () -> Unit
+    onSearchClick: () -> Unit,
+    busy: Boolean = false
 ) {
     TopAppBar(
         title = {
-            Surface(
-                shape = RoundedCornerShape(percent = 50),
-                color = AlwaysDarkSurface,
-                contentColor = AlwaysDarkSurfaceInk
+            Row(
+                modifier = Modifier.padding(start = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleMedium.copy(
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 6.dp)
-                )
+                MehaMark(size = 30.dp)
+                Spacer(modifier = Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f, fill = false)) {
+                    Text(
+                        text = title,
+                        style = MaterialTheme.typography.titleMedium.copy(
+                            fontSize = 17.sp,
+                            fontWeight = FontWeight.SemiBold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (busy) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            PulsingDot()
+                            Text(
+                                text = stringResource(R.string.chat_header_working),
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.primary
+                            )
+                        }
+                    } else {
+                        Text(
+                            text = stringResource(R.string.chat_header_agent),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                }
             }
         },
         navigationIcon = {
@@ -85,7 +105,6 @@ internal fun ChatTopBar(
             }
         },
         actions = {
-            // Toggles the in-chat search bar (redesign §4 «Экран чата», phase 9).
             IconButton(onClick = onSearchClick) {
                 Icon(
                     imageVector = Icons.Filled.Search,
@@ -93,6 +112,40 @@ internal fun ChatTopBar(
                     tint = MaterialTheme.colorScheme.onSurface
                 )
             }
-        }
+        },
+        colors = TopAppBarDefaults.topAppBarColors(
+            containerColor = Color.Transparent,
+            scrolledContainerColor = Color.Transparent,
+            titleContentColor = MaterialTheme.colorScheme.onSurface,
+            navigationIconContentColor = MaterialTheme.colorScheme.onSurface,
+            actionIconContentColor = MaterialTheme.colorScheme.onSurface
+        )
+    )
+}
+
+/** 6dp live indicator that breathes between 45% and 100% opacity; static under reduced motion. */
+@Composable
+private fun PulsingDot() {
+    val motionScale = rememberMotionDurationScale()
+    val alpha: Float = if (motionScale <= 0f) {
+        1f
+    } else {
+        val transition = rememberInfiniteTransition(label = "headerLiveDot")
+        val value by transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.45f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 700),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "headerLiveDotAlpha"
+        )
+        value
+    }
+    Box(
+        modifier = Modifier
+            .size(6.dp)
+            .graphicsLayer { this.alpha = alpha }
+            .background(MaterialTheme.colorScheme.primary, CircleShape)
     )
 }

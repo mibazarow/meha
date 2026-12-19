@@ -83,13 +83,17 @@ internal fun SettingsSection(
         }
         Surface(
             modifier = Modifier.fillMaxWidth(),
-            shape = MaterialTheme.shapes.large,
-            color = containerColor ?: MaterialTheme.colorScheme.surfaceContainerLow
+            shape = androidx.compose.foundation.shape.RoundedCornerShape(20.dp),
+            color = containerColor ?: MaterialTheme.colorScheme.surfaceContainerLow,
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.7f)
+            )
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp),
                 content = content
             )
@@ -211,7 +215,7 @@ internal fun SettingsClickRow(
         if (leadingIcon != null) {
             Box(
                 modifier = Modifier
-                    .size(40.dp)
+                    .size(38.dp)
                     .background(
                         color = leadingIconContainerColor
                             ?: contentColor?.copy(alpha = 0.14f)
@@ -224,7 +228,7 @@ internal fun SettingsClickRow(
                     imageVector = leadingIcon,
                     contentDescription = null,
                     tint = accentColor ?: contentColor ?: MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.size(22.dp)
+                    modifier = Modifier.size(20.dp)
                 )
             }
         }

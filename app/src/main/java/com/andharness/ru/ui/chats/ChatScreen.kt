@@ -271,7 +271,8 @@ fun ChatScreen(
                 ChatTopBar(
                     title = state.title.ifBlank { stringResource(R.string.chat_title_fallback) },
                     onBack = onBack,
-                    onSearchClick = viewModel::toggleSearch
+                    onSearchClick = viewModel::toggleSearch,
+                    busy = state.isStreaming
                 )
                 // The in-chat search bar sits directly below the header while search mode is on
                 // (redesign §4 «Экран чата», phase 9). The trailing ✕ exits search.

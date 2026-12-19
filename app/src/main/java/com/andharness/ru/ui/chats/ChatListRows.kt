@@ -26,27 +26,24 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.graphics.vector.rememberVectorPainter
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.andharness.ru.R
 import com.andharness.ru.data.db.entity.MessageEntity
 import com.andharness.ru.domain.chat.ChatSearchResult
 import com.andharness.ru.domain.formatting.collapseWhitespace
-import com.andharness.ru.ui.theme.ChatRowZebraLight
-import com.andharness.ru.ui.theme.ChatRowZebraPlain
 
 /**
- * Cross-chat search results. Each row reuses the chat-row look (initials avatar + bold title) but
- * shows the matched [ChatSearchResult.snippet] as its secondary line. While a search is still in
- * flight and there is nothing to show, the area stays empty; once it settles with no matches, the
- * honest «Ничего не найдено» placeholder is shown.
+ * Cross-chat search results. Each row reuses the chat-row look (monogram avatar + bold title) but
+ * shows the matched [ChatSearchResult.snippet] as its secondary line.
  */
 @Composable
 internal fun ChatSearchResults(
@@ -57,13 +54,11 @@ internal fun ChatSearchResults(
     when {
         results.isNotEmpty() -> LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(vertical = 4.dp)
+            contentPadding = PaddingValues(vertical = 6.dp)
         ) {
-            itemsIndexed(items = results, key = { _, result -> result.chatId }) { index, result ->
+            itemsIndexed(items = results, key = { _, result -> result.chatId }) { _, result ->
                 ChatSearchResultRow(
                     result = result,
-                    // Same zebra treatment as the main list, for visual consistency.
-                    isZebra = index % 2 == 1,
                     onClick = { onChatClick(result.chatId) }
                 )
             }
@@ -80,47 +75,30 @@ internal fun ChatSearchResults(
     }
 }
 
-/**
- * One search-result row: the same avatar-less layout as [ChatListRow] (a bold title over a secondary
- * line), but the secondary line is the matched [ChatSearchResult.snippet] (falling back to a short
- * note for title-only hits where the snippet is blank). Tapping the row opens that chat.
- */
+/** One search-result row: monogram avatar, title, matched snippet. Tapping opens the chat. */
 @Composable
 private fun ChatSearchResultRow(
     result: ChatSearchResult,
-    isZebra: Boolean,
     onClick: () -> Unit
 ) {
     val titleMatch = stringResource(R.string.chat_search_title_match)
-    // Zebra follows the APP scheme (resolved `surface` luminance), not the OS setting:
-    // https://developer.android.com/reference/kotlin/androidx/compose/ui/graphics/package-summary#(androidx.compose.ui.graphics.Color).luminance()
-    // In LIGHT the background is the same cream as the band (#FFFBF1), so every row is given an
-    // explicit fill: plain rows white (#FFFFFF "чат"), banded rows cream (#FFFBF1 "чат"). In DARK
-    // the behaviour is unchanged: plain rows have no background, banded rows get the white overlay.
-    val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val zebraColor = if (darkTheme) {
-        if (isZebra) RowZebraDark else null
-    } else {
-        if (isZebra) ChatRowZebraLight else ChatRowZebraPlain
-    }
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // Zebra tint applied BEFORE `padding` (and after `fillMaxWidth`) so the stripe spans the
-            // row's full width, edge to edge, including its own padding area.
-            .then(if (zebraColor != null) Modifier.background(zebraColor) else Modifier)
             .clickable(onClick = onClick)
             .padding(horizontal = 16.dp, vertical = 10.dp)
             .testTag("chat_search_result_row"),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        ChatMonogram(title = result.title, size = 42)
+        Spacer(modifier = Modifier.width(12.dp))
         Column(
             modifier = Modifier.weight(1f),
             verticalArrangement = Arrangement.spacedBy(2.dp)
         ) {
             Text(
                 text = result.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -137,65 +115,43 @@ private fun ChatSearchResultRow(
 }
 
 /**
- * Telegram-style chat row (redesign §4 «Список чатов», phase 7):
- *
- * - a bold, single-line title and a single-line muted preview of the last message («Вы: » prefix when
- *   the user wrote it) filling the row from a clean 16dp left margin (the old leading initials
- *   avatar was dropped so the title/preview get the full width);
- * - a trailing column with the relative time on top and the row actions below it: an always-visible
- *   pin toggle (filled + accent when pinned, outlined + muted otherwise) and a trash button;
- * - tapping anywhere else on the row opens the chat. The old long-press Pin/Delete menu (and its
- *   merged accessibility node) is gone: the actions are now first-class, individually focusable
- *   buttons, so TalkBack reaches them directly.
+ * One chat row: a tinted monogram avatar, the chat title (SemiBold) over a one-line preview, and a
+ * trailing column with the relative time above the pin/delete actions. Rows sit on the plain
+ * background with hairline separators added by the list, replacing the old edge-to-edge zebra
+ * stripes.
  */
 @Composable
 internal fun ChatListRow(
     row: ChatListRow,
     now: Long,
-    isZebra: Boolean,
     onClick: () -> Unit,
     onPin: () -> Unit,
     onRequestDelete: () -> Unit
 ) {
     val chat = row.chat
     val isPinned = chat.pinnedAt > 0L
-
-    // Telegram uses the last message's time; fall back to the chat's own timestamp for an empty chat.
     val lastActivityAt = row.lastMessage?.createdAt ?: chat.updatedAt
-
-    // Zebra tint depends on the APP scheme, not the OS: a soft warm #FFFBF1 in light, a
-    // visible white overlay in dark. The resolved `surface` luminance is the app-theme signal (D4
-    // keeps a fixed palette), so the stripe stays correct when the app theme differs from the OS:
-    // https://developer.android.com/reference/kotlin/androidx/compose/ui/graphics/package-summary#(androidx.compose.ui.graphics.Color).luminance()
-    // In LIGHT the background is the same cream as the band (#FFFBF1), so every row is given an
-    // explicit fill: plain rows white (#FFFFFF "чат"), banded rows cream (#FFFBF1 "чат"). In DARK
-    // the behaviour is unchanged: plain rows have no background, banded rows get the white overlay.
-    val darkTheme = MaterialTheme.colorScheme.surface.luminance() < 0.5f
-    val zebraColor = if (darkTheme) {
-        if (isZebra) RowZebraDark else null
-    } else {
-        if (isZebra) ChatRowZebraLight else ChatRowZebraPlain
-    }
 
     Row(
         modifier = Modifier
             .fillMaxWidth()
-            // Zebra tint applied BEFORE `padding` (and after `fillMaxWidth`) so the stripe spans the
-            // row's full width, edge to edge, including its own padding area:
-            // https://developer.android.com/reference/kotlin/androidx/compose/foundation/package-summary#(androidx.compose.ui.Modifier).background(androidx.compose.ui.graphics.Color,androidx.compose.ui.graphics.Shape)
-            .then(if (zebraColor != null) Modifier.background(zebraColor) else Modifier)
             .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 10.dp)
+            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)
             .testTag("chat_list_row"),
         verticalAlignment = Alignment.CenterVertically
     ) {
+        ChatMonogram(title = chat.title, size = 46, pinned = isPinned)
+        Spacer(modifier = Modifier.width(12.dp))
         Column(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(2.dp)
+            verticalArrangement = Arrangement.spacedBy(3.dp)
         ) {
             Text(
                 text = chat.title,
-                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                style = MaterialTheme.typography.titleSmall.copy(
+                    fontSize = 16.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
                 color = MaterialTheme.colorScheme.onSurface,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -215,12 +171,13 @@ internal fun ChatListRow(
         ) {
             Text(
                 text = formatChatListTime(lastActivityAt, now),
-                style = MaterialTheme.typography.bodySmall,
+                style = MaterialTheme.typography.labelSmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1
+                maxLines = 1,
+                modifier = Modifier.padding(end = 8.dp)
             )
             Row(
-                horizontalArrangement = Arrangement.spacedBy(2.dp),
+                horizontalArrangement = Arrangement.spacedBy(0.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 RowIconAction(
@@ -235,14 +192,14 @@ internal fun ChatListRow(
                     tint = if (isPinned) {
                         MaterialTheme.colorScheme.primary
                     } else {
-                        MaterialTheme.colorScheme.onSurfaceVariant
+                        MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f)
                     },
                     onClick = onPin
                 )
                 RowIconAction(
                     painter = rememberVectorPainter(Icons.Filled.Delete),
                     contentDescription = stringResource(R.string.chat_delete_cd),
-                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.8f),
                     onClick = onRequestDelete
                 )
             }
@@ -251,14 +208,59 @@ internal fun ChatListRow(
 }
 
 /**
- * A compact, always-visible row action: a ~20dp glyph in a small (32dp) rounded click target whose
- * nested click consumes the tap, so it never falls through to the row's own `onClick` (the row is
- * what opens the chat). [contentDescription] keeps each action reachable by TalkBack.
- *
- * Docs: `Icon(painter = …)` —
- * https://developer.android.com/reference/kotlin/androidx/compose/material3/package-summary#Icon(androidx.compose.ui.graphics.painter.Painter,kotlin.String,androidx.compose.ui.Modifier,androidx.compose.ui.graphics.Color)
- * `Modifier.clickable` —
- * https://developer.android.com/reference/kotlin/androidx/compose/foundation/package-summary#(androidx.compose.ui.Modifier).clickable(kotlin.Boolean,kotlin.String,androidx.compose.ui.semantics.Role,kotlin.Function0)
+ * Tinted round monogram for a chat / search result: the first letter of the title on one of the
+ * theme's three container tones picked deterministically from the title, so the list has gentle
+ * visual anchors without hardcoded colours.
+ */
+@Composable
+private fun ChatMonogram(
+    title: String,
+    size: Int,
+    pinned: Boolean = false
+) {
+    val scheme = MaterialTheme.colorScheme
+    val tone = (title.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }) % 3
+    val container = if (pinned) {
+        scheme.primaryContainer
+    } else {
+        when (tone) {
+            0 -> scheme.primaryContainer
+            1 -> scheme.secondaryContainer
+            else -> scheme.tertiaryContainer
+        }
+    }
+    val ink = if (pinned) {
+        scheme.onPrimaryContainer
+    } else {
+        when (tone) {
+            0 -> scheme.onPrimaryContainer
+            1 -> scheme.onSecondaryContainer
+            else -> scheme.onTertiaryContainer
+        }
+    }
+    val letter = title.trim().firstOrNull()?.uppercaseChar()?.toString().orEmpty()
+    Box(
+        modifier = Modifier
+            .size(size.dp)
+            .clip(CircleShape)
+            .background(container, CircleShape),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = letter,
+            style = MaterialTheme.typography.titleMedium.copy(
+                fontSize = (size * 0.42f).sp,
+                fontWeight = FontWeight.SemiBold
+            ),
+            color = ink,
+            modifier = Modifier.clearAndSetSemantics { }
+        )
+    }
+}
+
+/**
+ * An always-visible row action: a 20dp glyph in a 48dp accessible touch target; the nested click
+ * consumes the tap so it never opens the chat.
  */
 @Composable
 private fun RowIconAction(
@@ -269,7 +271,7 @@ private fun RowIconAction(
 ) {
     Box(
         modifier = Modifier
-            .size(32.dp)
+            .size(48.dp)
             .clip(CircleShape)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
@@ -300,17 +302,3 @@ internal fun chatPreviewText(lastMessage: MessageEntity?): String {
         content
     }
 }
-
-/**
- * Zebra tint for DARK theme: a ~8% white overlay, clearly lighter than the screen background so the
- * alternation is easy to see, while still reading as a subtle band rather than a strong stripe.
- */
-private val RowZebraDark = Color.White.copy(alpha = 0.08f)
-
-// The light-theme zebra pair ([ChatRowZebraLight] cream band / [ChatRowZebraPlain] white row) and
-// the fixed bottom-bar colours ([AlwaysDarkSurface] fill, [AlwaysDarkBarInk] nav ink,
-// [AlwaysDarkBarAccent] / [AlwaysDarkBarAccentContent] accent pill) are theme-independent tokens
-// in ui/theme/Color.kt: the bar is ALWAYS dark, identical in both themes, mirroring the DARK
-// colour-scheme roles so it never flips to the light `surfaceContainer`/dark ink in the light theme.
-// `Color.luminance()` docs (the app-theme signal used for the zebra):
-// https://developer.android.com/reference/kotlin/androidx/compose/ui/graphics/package-summary#(androidx.compose.ui.graphics.Color).luminance()

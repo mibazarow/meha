@@ -59,7 +59,11 @@ internal fun ChatSearchField(
     Surface(
         modifier = modifier,
         shape = PillShape,
-        color = MaterialTheme.colorScheme.surfaceVariant
+        color = MaterialTheme.colorScheme.surfaceContainerLow,
+        border = androidx.compose.foundation.BorderStroke(
+            1.dp,
+            MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.85f)
+        )
     ) {
         BasicTextField(
             value = query,

@@ -105,6 +105,7 @@ fun SkillLibraryScreen(
             }
 
             OutlinedTextField(
+                shape = MaterialTheme.shapes.extraSmall,
                 value = state.query,
                 onValueChange = viewModel::onQueryChange,
                 label = { Text(stringResource(R.string.skills_search_label)) },

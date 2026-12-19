@@ -14,6 +14,7 @@ import com.andharness.ru.domain.agent.AgentStatus
 import com.andharness.ru.domain.agent.AssistantTextSanitizer
 import com.andharness.ru.domain.agent.ToolActivity
 import com.andharness.ru.domain.agent.ToolActivityState
+import com.andharness.ru.domain.agent.ToolStep
 import com.andharness.ru.domain.agent.ContextManager
 import com.andharness.ru.domain.agent.DeviceActionClaimDetector
 import com.andharness.ru.domain.agent.FalseSuccessGuard
@@ -543,6 +544,7 @@ class AgentOrchestratorImpl @Inject constructor(
                                 isStreaming = false,
                                 pendingPermission = null,
                                 toolActivity = null,
+                                toolSteps = emptyList(),
                                 streamingMessageId = null,
                                 streamingText = null,
                                 contextCompaction = false,
@@ -603,6 +605,7 @@ class AgentOrchestratorImpl @Inject constructor(
             isStreaming = false,
             pendingPermission = null,
             toolActivity = null,
+            toolSteps = emptyList(),
             contextCompaction = false,
             streamingMessageId = null,
             streamingText = null
@@ -632,6 +635,7 @@ class AgentOrchestratorImpl @Inject constructor(
             isStreaming = false,
             pendingPermission = null,
             toolActivity = null,
+            toolSteps = emptyList(),
             contextCompaction = false,
             streamingMessageId = null,
             streamingText = null,
@@ -726,6 +730,8 @@ class AgentOrchestratorImpl @Inject constructor(
         // run would push one full screenshot per iteration into every subsequent request (§19.3).
         // The images injected for user attachments live in an earlier message and are never touched.
         var lastToolImageIndex: Int? = null
+        // Monotonic id for the transient activity-timeline steps of THIS turn.
+        var toolStepSeq = 0L
 
         for (ignored in 0 until MAX_ITERATIONS) {
             if (state.cancelRequested) break
@@ -987,8 +993,16 @@ class AgentOrchestratorImpl @Inject constructor(
                     anyToolExecuted = true
                     toolCallsInTurn++
                     state.noteProgress()
+                    val stepId = ++toolStepSeq
                     state.statusFlow.update {
-                        it.copy(toolActivity = ToolActivity(call.name, ToolActivityState.RUNNING))
+                        it.copy(
+                            toolActivity = ToolActivity(call.name, ToolActivityState.RUNNING),
+                            toolSteps = it.toolSteps + ToolStep(
+                                id = stepId,
+                                tool = call.name,
+                                state = ToolActivityState.RUNNING
+                            )
+                        )
                     }
                     // Hard cap on ONE tool call. A tool can park forever on a suspension whose
                     // completion never arrives (e.g. a WebView `evaluateJavascript` callback that is
@@ -1148,7 +1162,10 @@ class AgentOrchestratorImpl @Inject constructor(
                     state.statusFlow.update {
                         it.copy(
                             toolLog = "⚙ ${call.name} → ${result.output.take(120)}",
-                            toolActivity = ToolActivity(call.name, outcome)
+                            toolActivity = ToolActivity(call.name, outcome),
+                            toolSteps = it.toolSteps.map { step ->
+                                if (step.id == stepId) step.copy(state = outcome) else step
+                            }
                         )
                     }
                 }

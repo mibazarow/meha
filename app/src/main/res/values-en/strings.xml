@@ -242,6 +242,12 @@
 
     <!-- ============================ Chat list screen (unified style) ============================ -->
     <string name="chat_list_empty">No chats yet — start a new one</string>
+    <string name="chat_list_empty_hint">Describe a task in plain words and Meha will do it on your phone: files, SMS, calls, documents, the screen, notes.</string>
+    <string name="chat_header_working">working</string>
+    <string name="chat_header_agent">AI agent</string>
+    <string name="chat_day_today">Today</string>
+    <string name="chat_day_yesterday">Yesterday</string>
+    <string name="chat_scroll_to_bottom_cd">Jump to latest messages</string>
     <string name="chat_search_label">Search chats</string>
     <string name="chat_search_title_match">Title match</string>
     <string name="chat_delete_dialog_text">Do you really want to delete this chat? This action is irreversible.</string>
@@ -259,6 +265,9 @@
     <string name="home_section_automation">Automations</string>
     <string name="home_section_more">More</string>
     <string name="home_configure">Configure</string>
+    <string name="home_status_ready">Ready to work</string>
+    <string name="home_status_not_configured">Provider is not configured</string>
+    <string name="onboarding_brand_tagline">The AI agent that gets things done</string>
     <string name="home_row_chats">Chats</string>
     <string name="home_row_chats_sub">All conversations with the agent</string>
     <string name="home_row_schedules">Scheduled tasks</string>

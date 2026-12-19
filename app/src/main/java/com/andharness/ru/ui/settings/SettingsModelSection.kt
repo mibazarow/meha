@@ -75,6 +75,7 @@ internal fun SettingsModelSection(
         // Optional label of the profile being edited/created; the chat backend itself is chosen
         // by the saved-providers list above this form.
         OutlinedTextField(
+            shape = MaterialTheme.shapes.extraSmall,
             value = state.providerName,
             onValueChange = viewModel::onProviderNameChange,
             label = { Text(stringResource(R.string.provider_name_label)) },
@@ -84,6 +85,7 @@ internal fun SettingsModelSection(
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
+            shape = MaterialTheme.shapes.extraSmall,
             value = state.endpoint,
             onValueChange = viewModel::onEndpointChange,
             label = { Text(stringResource(R.string.settings_llm_endpoint)) },
@@ -92,6 +94,7 @@ internal fun SettingsModelSection(
             modifier = Modifier.fillMaxWidth()
         )
         OutlinedTextField(
+            shape = MaterialTheme.shapes.extraSmall,
             value = state.apiKey,
             onValueChange = viewModel::onApiKeyChange,
             label = { Text(stringResource(R.string.settings_llm_apikey_label)) },
@@ -160,6 +163,7 @@ internal fun SettingsModelSection(
         }
         if (state.authStyle == LlmAuthStyle.HEADER) {
             OutlinedTextField(
+                shape = MaterialTheme.shapes.extraSmall,
                 value = state.authHeaderName,
                 onValueChange = viewModel::onAuthHeaderNameChange,
                 label = { Text(stringResource(R.string.settings_llm_header_name)) },
@@ -171,6 +175,7 @@ internal fun SettingsModelSection(
         }
         if (state.authStyle == LlmAuthStyle.QUERY) {
             OutlinedTextField(
+                shape = MaterialTheme.shapes.extraSmall,
                 value = state.authQueryParam,
                 onValueChange = viewModel::onAuthQueryParamChange,
                 label = { Text(stringResource(R.string.settings_llm_query_name)) },
@@ -181,6 +186,7 @@ internal fun SettingsModelSection(
             )
         }
         OutlinedTextField(
+            shape = MaterialTheme.shapes.extraSmall,
             value = state.model,
             onValueChange = viewModel::onModelChange,
             label = { Text(stringResource(R.string.settings_llm_model_name)) },
@@ -277,6 +283,7 @@ internal fun SettingsModelSection(
             stringResource(R.string.settings_llm_max_context_auto)
         }
         OutlinedTextField(
+            shape = MaterialTheme.shapes.extraSmall,
             value = state.manualContextTokens,
             onValueChange = viewModel::onManualContextChange,
             label = { Text(contextFieldLabel) },

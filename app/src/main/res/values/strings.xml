@@ -255,6 +255,12 @@
 
     <!-- ============================ Chat list screen (unified style) ============================ -->
     <string name="chat_list_empty">Пока нет чатов — начните новый</string>
+    <string name="chat_list_empty_hint">Напишите задачу обычными словами — Меха выполнит её на телефоне: файлы, SMS, звонки, документы, экран, заметки.</string>
+    <string name="chat_header_working">работает</string>
+    <string name="chat_header_agent">ИИ-агент</string>
+    <string name="chat_day_today">Сегодня</string>
+    <string name="chat_day_yesterday">Вчера</string>
+    <string name="chat_scroll_to_bottom_cd">К последним сообщениям</string>
     <string name="chat_search_label">Поиск по чатам</string>
     <string name="chat_search_title_match">Совпадение в названии</string>
     <string name="chat_delete_dialog_text">Вы действительно хотите удалить этот чат? Действие необратимо.</string>
@@ -272,6 +278,9 @@
     <string name="home_section_automation">Автоматизации</string>
     <string name="home_section_more">Ещё</string>
     <string name="home_configure">Настроить</string>
+    <string name="home_status_ready">Готов к работе</string>
+    <string name="home_status_not_configured">Провайдер не настроен</string>
+    <string name="onboarding_brand_tagline">ИИ-агент, который делает</string>
     <string name="home_row_chats">Чаты</string>
     <string name="home_row_chats_sub">Все диалоги с агентом</string>
     <string name="home_row_schedules">Задачи по расписанию</string>

@@ -61,6 +61,7 @@ internal fun OnboardingModelSection(
         modifier = Modifier.enterAnimation(index = 2, tracker = tracker, itemKey = "onb_model")
     ) {
         OutlinedTextField(
+            shape = MaterialTheme.shapes.extraSmall,
             value = state.endpoint,
             onValueChange = viewModel::onEndpointChange,
             label = { Text(stringResource(R.string.settings_llm_endpoint)) },
@@ -71,6 +72,7 @@ internal fun OnboardingModelSection(
         )
 
         OutlinedTextField(
+            shape = MaterialTheme.shapes.extraSmall,
             value = state.apiKey,
             onValueChange = viewModel::onApiKeyChange,
             label = { Text(stringResource(R.string.settings_llm_apikey_label)) },
@@ -82,6 +84,7 @@ internal fun OnboardingModelSection(
         )
 
         OutlinedTextField(
+            shape = MaterialTheme.shapes.extraSmall,
             value = state.model,
             onValueChange = viewModel::onModelChange,
             label = { Text(stringResource(R.string.settings_llm_model_name)) },

@@ -337,6 +337,7 @@ private fun SpeakerDialog(
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 OutlinedTextField(
+                    shape = MaterialTheme.shapes.extraSmall,
                     value = nameInput,
                     onValueChange = { nameInput = it },
                     label = { Text(stringResource(R.string.transcript_speaker_name_label)) },

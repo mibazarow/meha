@@ -2,6 +2,7 @@ package com.andharness.ru.ui.chats
 
 import com.andharness.ru.data.db.entity.MessageEntity
 import com.andharness.ru.domain.agent.ToolActivity
+import com.andharness.ru.domain.agent.ToolStep
 import com.andharness.ru.domain.chat.ChatMessageMatch
 import com.andharness.ru.domain.ui.UiRequest
 
@@ -15,6 +16,8 @@ data class ChatUiState(
     val uiRequest: UiRequest? = null,
     /** The tool the agent is currently driving, for the single updating status line (§17). */
     val toolActivity: ToolActivity? = null,
+    /** Every tool step executed in the current turn, for the animated activity timeline. */
+    val toolSteps: List<ToolStep> = emptyList(),
     /** True while the request is being prepared with a compacted context (transient status line). */
     val contextCompaction: Boolean = false,
     /**
