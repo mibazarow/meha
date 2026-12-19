@@ -11,7 +11,7 @@
 </p>
 
 <p align="center">
-  <img alt="version" src="https://img.shields.io/badge/version-1.23.1-2ea043">
+  <img alt="version" src="https://img.shields.io/badge/version-1.23.2-2ea043">
   <img alt="android" src="https://img.shields.io/badge/Android-12%2B-3ddc84">
   <img alt="kotlin" src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7f52ff">
   <img alt="tools" src="https://img.shields.io/badge/tools-546-c9a227">
