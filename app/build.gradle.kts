@@ -23,8 +23,8 @@ android {
         applicationId = "com.andharness.ru"
         minSdk = 31
         targetSdk = 35
-        versionCode = 313
-        versionName = "1.24.0"
+        versionCode = 314
+        versionName = "1.24.1"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
