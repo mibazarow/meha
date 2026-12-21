@@ -31,14 +31,15 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.clearAndSetSemantics
-import androidx.compose.ui.semantics.customActions
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -133,108 +134,136 @@ internal fun ChatListRow(
     now: Long,
     onClick: () -> Unit,
     onPin: () -> Unit,
-    onRequestDelete: () -> Unit
+    onRequestDelete: () -> Unit,
+    swipeProgress: Float = 0f,
 ) {
     val chat = row.chat
     val isPinned = chat.pinnedAt > 0L
     val lastActivityAt = row.lastMessage?.createdAt ?: chat.updatedAt
     var menuOpen by remember { mutableStateOf(false) }
+    val scheme = MaterialTheme.colorScheme
+    val progress = swipeProgress.coerceIn(0f, 1f)
+    val struck = progress > 0.04f
+    val decoration = if (struck) TextDecoration.LineThrough else null
+    val titleColor = lerp(scheme.onSurface, scheme.error, progress)
+    val previewColor = lerp(scheme.onSurfaceVariant, scheme.error, progress)
+    val actionsLabel = stringResource(R.string.chat_row_actions_cd)
 
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-            .padding(start = 16.dp, end = 4.dp, top = 10.dp, bottom = 10.dp)
-            .testTag("chat_list_row"),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        ChatMonogram(title = chat.title, size = 46, pinned = isPinned)
-        Spacer(modifier = Modifier.width(12.dp))
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            Text(
-                text = chat.title,
-                style = MaterialTheme.typography.titleSmall.copy(
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                ),
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (isPinned) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_pin),
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(13.dp)
-                    )
-                    Spacer(modifier = Modifier.width(4.dp))
-                }
-                Text(
-                    text = chatPreviewText(row.lastMessage),
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f, fill = false)
-                )
-                Spacer(modifier = Modifier.width(8.dp))
-                Text(
-                    text = formatChatListTime(lastActivityAt, now),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1
-                )
-            }
-        }
-        Spacer(modifier = Modifier.width(6.dp))
-        // Secondary actions live behind a long-press instead of two always-visible buttons, so the
-        // title and preview own the full row width. Long-press is also exposed to TalkBack as a
-        // custom action, and the row's click still opens the chat.
-        val actionsLabel = stringResource(R.string.chat_row_actions_cd)
-        Box(
+    Box(modifier = Modifier.fillMaxWidth()) {
+        Row(
             modifier = Modifier
-                .size(36.dp)
-                .clip(CircleShape)
+                .fillMaxWidth()
                 .combinedClickable(
                     onClick = onClick,
                     onLongClick = { menuOpen = true },
                     onLongClickLabel = actionsLabel
                 )
-                .semantics {
-                    customActions = listOf(
-                        CustomAccessibilityAction(actionsLabel) {
-                            menuOpen = true
-                            true
-                        }
-                    )
-                },
-            contentAlignment = Alignment.Center
+                .padding(start = 14.dp, end = 0.dp, top = 10.dp, bottom = 10.dp)
+                .testTag("chat_list_row"),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            Icon(
-                painter = painterResource(R.drawable.ic_more_vert),
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.55f),
-                modifier = Modifier.size(18.dp)
-            )
-            RowActionsMenu(
-                expanded = menuOpen,
-                isPinned = isPinned,
-                onDismiss = { menuOpen = false },
-                onPin = {
-                    menuOpen = false
-                    onPin()
-                },
-                onDelete = {
-                    menuOpen = false
-                    onRequestDelete()
+            ChatMonogram(title = chat.title, size = 46, pinned = isPinned, struck = struck)
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = chat.title,
+                    style = MaterialTheme.typography.titleSmall.copy(
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    ),
+                    color = titleColor,
+                    textDecoration = decoration,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    if (isPinned) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_pin),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(13.dp)
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                    }
+                    Text(
+                        text = chatPreviewText(row.lastMessage),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = previewColor,
+                        textDecoration = decoration,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f, fill = false)
+                    )
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text(
+                        text = formatChatListTime(lastActivityAt, now),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1
+                    )
                 }
+            }
+            // Visible pin toggle + delete action, both 48dp touch targets; they fade out while
+            // the row is swiped so only the red panel's trash glyph remains visible.
+            val pinLabel = stringResource(
+                if (isPinned) R.string.chat_unpin_cd else R.string.chat_pin_cd
             )
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .graphicsLayer { alpha = 1f - progress }
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onPin),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    painter = painterResource(
+                        if (isPinned) R.drawable.ic_pin else R.drawable.ic_pin_outline
+                    ),
+                    contentDescription = pinLabel,
+                    tint = if (isPinned) {
+                        scheme.primary
+                    } else {
+                        scheme.onSurfaceVariant.copy(alpha = 0.72f)
+                    },
+                    modifier = Modifier.size(20.dp)
+                )
+            }
+            Box(
+                modifier = Modifier
+                    .size(48.dp)
+                    .graphicsLayer { alpha = 1f - progress }
+                    .clip(CircleShape)
+                    .clickable(role = Role.Button, onClick = onRequestDelete),
+                contentAlignment = Alignment.Center
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.Delete,
+                    contentDescription = stringResource(R.string.chat_delete_cd),
+                    tint = scheme.onSurfaceVariant.copy(alpha = 0.72f),
+                    modifier = Modifier.size(20.dp)
+                )
+            }
         }
+        // Long-press anywhere on the row still opens Pin / Delete.
+        RowActionsMenu(
+            expanded = menuOpen,
+            isPinned = isPinned,
+            onDismiss = { menuOpen = false },
+            onPin = {
+                menuOpen = false
+                onPin()
+            },
+            onDelete = {
+                menuOpen = false
+                onRequestDelete()
+            },
+            modifier = Modifier.align(Alignment.TopEnd)
+        )
     }
 }
 
@@ -302,7 +331,8 @@ private fun RowActionsMenu(
 private fun ChatMonogram(
     title: String,
     size: Int,
-    pinned: Boolean = false
+    pinned: Boolean = false,
+    struck: Boolean = false
 ) {
     val scheme = MaterialTheme.colorScheme
     val tone = (title.hashCode().let { if (it == Int.MIN_VALUE) 0 else kotlin.math.abs(it) }) % 3
@@ -338,7 +368,8 @@ private fun ChatMonogram(
                 fontSize = (size * 0.42f).sp,
                 fontWeight = FontWeight.SemiBold
             ),
-            color = ink,
+            color = if (struck) lerp(ink, MaterialTheme.colorScheme.error, 0.65f) else ink,
+            textDecoration = if (struck) TextDecoration.LineThrough else null,
             modifier = Modifier.clearAndSetSemantics { }
         )
     }

@@ -262,13 +262,18 @@ fun ChatListScreen(
                                         itemKey = row.chat.id
                                     )
                             ) {
-                                ChatListRow(
-                                    row = row,
-                                    now = now,
-                                    onClick = { onChatClick(row.chat.id) },
-                                    onPin = { viewModel.togglePin(row.chat.id) },
-                                    onRequestDelete = { pendingDelete = row }
-                                )
+                                SwipeToDeleteRow(
+                                    onDeleteRequest = { pendingDelete = row }
+                                ) { swipeProgress ->
+                                    ChatListRow(
+                                        row = row,
+                                        now = now,
+                                        onClick = { onChatClick(row.chat.id) },
+                                        onPin = { viewModel.togglePin(row.chat.id) },
+                                        onRequestDelete = { pendingDelete = row },
+                                        swipeProgress = swipeProgress
+                                    )
+                                }
                                 if (index < state.chats.lastIndex) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(start = 74.dp, end = 16.dp),
