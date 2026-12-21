@@ -121,7 +121,8 @@ class ChatViewModel @Inject constructor(
             it.copy(
                 voiceSpeechRate = voice.speechRate,
                 voiceContinuousDialog = voice.continuousDialog,
-                voiceAnnounceActions = voice.announceActions
+                voiceAnnounceActions = voice.announceActions,
+                voiceMode = voice.voiceMode
             )
         }
         // update.md bug #5: this ViewModel lives exactly as long as the chat screen is open, so it is
@@ -282,6 +283,12 @@ class ChatViewModel @Inject constructor(
     fun setVoiceAnnounceActions(enabled: Boolean) {
         voice.setAnnounceActions(enabled)
         stateHolder.update { it.copy(voiceAnnounceActions = enabled) }
+    }
+
+    /** Voice chat: cycles the voice preference male → system → female. */
+    fun cycleVoiceMode() {
+        val next = voice.cycleVoiceMode()
+        stateHolder.update { it.copy(voiceMode = next) }
     }
 
     /** Voice chat: the screen became visible again, auto-speak may play replies. */

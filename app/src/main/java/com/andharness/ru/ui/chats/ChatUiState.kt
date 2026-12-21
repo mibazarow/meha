@@ -18,6 +18,8 @@ data class ChatUiState(
     val voiceContinuousDialog: Boolean = false,
     /** Voice mode: announce tool steps aloud (labels only, never arguments). */
     val voiceAnnounceActions: Boolean = false,
+    /** Voice preference: "male" (default, with fallback to system) / "system" / "female". */
+    val voiceMode: String = com.andharness.ru.domain.speech.TtsVoiceSelector.MODE_MALE,
     /** Monotonic token bumped when a finished reply should re-open the microphone. */
     val voiceListenToken: Long = 0L,
     val messages: List<MessageEntity> = emptyList(),

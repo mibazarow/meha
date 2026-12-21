@@ -33,6 +33,19 @@ internal class ChatVoiceController(
     val speechRate: Float get() = prefs.speechRate
     val continuousDialog: Boolean get() = prefs.continuousDialog
     val announceActions: Boolean get() = prefs.announceActions
+    val voiceMode: String get() = prefs.voiceMode
+
+    fun setVoiceMode(mode: String) {
+        prefs.voiceMode = mode
+        tts?.voiceMode = prefs.voiceMode
+    }
+
+    /** Advances the voice preference male → system → female and returns the new value. */
+    fun cycleVoiceMode(): String {
+        val next = prefs.nextVoiceMode()
+        setVoiceMode(next)
+        return next
+    }
 
     fun setSpeechRate(rate: Float) {
         prefs.speechRate = rate
@@ -119,6 +132,7 @@ internal class ChatVoiceController(
     /** Returns the shared [TtsController], creating it (and its callbacks) lazily. */
     private fun ensureTts(): TtsController = tts ?: TtsController(appContext).also { controller ->
         controller.speechRate = prefs.speechRate
+        controller.voiceMode = prefs.voiceMode
         controller.onUtteranceStart = {
             state.update { it.copy(isSpeaking = true) }
         }

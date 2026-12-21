@@ -6,6 +6,7 @@ import android.os.Looper
 import android.speech.tts.TextToSpeech
 import android.speech.tts.UtteranceProgressListener
 import android.util.Log
+import com.andharness.ru.domain.speech.TtsVoiceSelector
 import java.util.Locale
 
 /**
@@ -58,6 +59,68 @@ class TtsController(context: Context) {
             field = value.coerceIn(0.5f, 2.0f)
             applyRate()
         }
+
+    /**
+     * Voice preference ([TtsVoiceSelector.MODE_MALE] / [TtsVoiceSelector.MODE_SYSTEM] /
+     * [TtsVoiceSelector.MODE_FEMALE]). Changing it re-applies the selection immediately; if the
+     * preferred voice is missing, the engine keeps its default voice (never silent).
+     */
+    var voiceMode: String = TtsVoiceSelector.MODE_MALE
+        set(value) {
+            field = value
+            if (ready) applyVoiceSelection()
+        }
+
+    /** Last selected voice name (null = engine/system default) — diagnostic only. */
+    @Volatile
+    var selectedVoiceName: String? = null
+        private set
+
+    /**
+     * Applies the language + voice preference. The engine's default voice is kept whenever the
+     * requested gender cannot be satisfied, so speech never breaks because of a voice preference.
+     */
+    private fun applyVoiceSelection() {
+        val tts = engine ?: return
+        if (!ready) return
+        val locale = Locale.getDefault()
+        val languageResult = runCatching { tts.setLanguage(locale) }
+            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
+        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
+            languageResult == TextToSpeech.LANG_NOT_SUPPORTED
+        ) {
+            // Honest log only: the engine may still speak with a fallback, so this is not fatal.
+            Log.w(TAG, "Default locale is not supported for speech synthesis ($languageResult)")
+        }
+        val mode = voiceMode
+        if (mode == TtsVoiceSelector.MODE_SYSTEM) {
+            selectedVoiceName = null
+            return
+        }
+        val voices = runCatching { tts.voices }.getOrNull().orEmpty()
+        val candidates = voices.map { voice ->
+            TtsVoiceSelector.Candidate(
+                name = voice.name,
+                languageTag = voice.locale.toLanguageTag(),
+                requiresNetwork = voice.isNetworkConnectionRequired,
+                installed = "notInstalled" !in voice.features.orEmpty(),
+                quality = voice.quality
+            )
+        }
+        val chosenName = TtsVoiceSelector.select(candidates, locale.language, mode)
+        val chosen = chosenName?.let { name -> voices.firstOrNull { it.name == name } }
+        if (chosen != null &&
+            runCatching { tts.setVoice(chosen) == TextToSpeech.SUCCESS }.getOrDefault(false)
+        ) {
+            selectedVoiceName = chosen.name
+            Log.i(TAG, "TTS voice: mode=$mode → ${chosen.name} (${locale.toLanguageTag()})")
+            return
+        }
+        // Fallback: no suitable voice → put the engine back on its default voice for the locale.
+        selectedVoiceName = null
+        Log.i(TAG, "TTS voice: mode=$mode → системный голос по умолчанию (подходящий голос не найден)")
+        runCatching { tts.setLanguage(locale) }
+    }
     private var unavailable = false
     private var shutdownCalled = false
     private var pendingText: String? = null
@@ -99,17 +162,10 @@ class TtsController(context: Context) {
             return
         }
         val tts = engine ?: return
-        val languageResult = runCatching { tts.setLanguage(Locale.getDefault()) }
-            .getOrDefault(TextToSpeech.LANG_NOT_SUPPORTED)
-        if (languageResult == TextToSpeech.LANG_MISSING_DATA ||
-            languageResult == TextToSpeech.LANG_NOT_SUPPORTED
-        ) {
-            // Honest log only: the engine may still speak with a fallback, so this is not fatal.
-            Log.w(TAG, "Default locale is not supported for speech synthesis ($languageResult)")
-        }
         tts.setOnUtteranceProgressListener(progressListener)
         applyRate()
         ready = true
+        applyVoiceSelection()
         val queued = pendingText
         pendingText = null
         if (queued != null) speak(queued)

@@ -534,4 +534,7 @@
     <string name="license_accept">Принять и продолжить</string>
     <string name="license_decline">Отказаться и выйти</string>
     <string name="widget_voice">Голос</string>
+    <string name="voice_mode_male">Мужской</string>
+    <string name="voice_mode_system">Системный</string>
+    <string name="voice_mode_female">Женский</string>
 </resources>

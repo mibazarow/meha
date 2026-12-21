@@ -379,6 +379,19 @@ internal fun VoiceChatPanel(
                 }
             )
             VoiceControlChip(
+                text = stringResource(
+                    when (state.voiceMode) {
+                        com.andharness.ru.domain.speech.TtsVoiceSelector.MODE_SYSTEM ->
+                            R.string.voice_mode_system
+                        com.andharness.ru.domain.speech.TtsVoiceSelector.MODE_FEMALE ->
+                            R.string.voice_mode_female
+                        else -> R.string.voice_mode_male
+                    }
+                ),
+                selected = false,
+                onClick = { viewModel.cycleVoiceMode() }
+            )
+            VoiceControlChip(
                 text = stringResource(R.string.voice_continuous_chip),
                 selected = state.voiceContinuousDialog,
                 onClick = { viewModel.setVoiceContinuousDialog(!state.voiceContinuousDialog) }

@@ -521,4 +521,7 @@
     <string name="voice_continuous_chip">Dialogue</string>
     <string name="voice_actions_chip">Actions</string>
     <string name="widget_voice">Voice</string>
+    <string name="voice_mode_male">Male</string>
+    <string name="voice_mode_system">System</string>
+    <string name="voice_mode_female">Female</string>
 </resources>

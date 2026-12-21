@@ -1,6 +1,7 @@
 package com.andharness.ru.ui.chats
 
 import android.content.Context
+import com.andharness.ru.domain.speech.TtsVoiceSelector
 
 /**
  * Small plain SharedPreferences store for the voice chat's user preferences:
@@ -33,11 +34,31 @@ internal class VoicePrefs(context: Context) {
             prefs.edit().putBoolean(KEY_ANNOUNCE, value).apply()
         }
 
+    /**
+     * Voice preference: [TtsVoiceSelector.MODE_MALE] by default (try to find a male voice, fall
+     * back to the system default if none is available), or system/female.
+     */
+    var voiceMode: String
+        get() = prefs.getString(KEY_VOICE_MODE, TtsVoiceSelector.MODE_MALE)
+            ?.takeIf { it in TtsVoiceSelector.MODES } ?: TtsVoiceSelector.MODE_MALE
+        set(value) {
+            val safe = value.takeIf { it in TtsVoiceSelector.MODES } ?: TtsVoiceSelector.MODE_MALE
+            prefs.edit().putString(KEY_VOICE_MODE, safe).apply()
+        }
+
+    /** Next value in the UI cycle male → system → female → male. */
+    fun nextVoiceMode(current: String = voiceMode): String {
+        val modes = TtsVoiceSelector.MODES
+        val index = modes.indexOf(current).takeIf { it >= 0 } ?: 0
+        return modes[(index + 1) % modes.size]
+    }
+
     companion object {
         private const val PREFS_FILE = "meha_voice_prefs"
         private const val KEY_RATE = "speech_rate"
         private const val KEY_CONTINUOUS = "continuous_dialog"
         private const val KEY_ANNOUNCE = "announce_actions"
+        private const val KEY_VOICE_MODE = "voice_mode"
         const val DEFAULT_RATE = 1.0f
         const val MIN_RATE = 0.5f
         const val MAX_RATE = 2.0f
