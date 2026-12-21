@@ -23,8 +23,8 @@ android {
         applicationId = "com.andharness.ru"
         minSdk = 31
         targetSdk = 35
-        versionCode = 316
-        versionName = "1.25.1"
+        versionCode = 317
+        versionName = "1.26.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
@@ -259,6 +259,10 @@ dependencies {
     implementation(libs.room.ktx)
 
     implementation(libs.okhttp)
+    // Optional Shizuku bridge (ADB/wireless-debugging shell): used ONLY when the user installs the
+    // Shizuku app and grants this app access; everything else works without it.
+    implementation("dev.rikka.shizuku:api:13.1.5")
+    implementation("dev.rikka.shizuku:provider:13.1.5")
 
     implementation(libs.kotlinx.serialization.json)
     implementation(libs.kotlinx.coroutines.android)
