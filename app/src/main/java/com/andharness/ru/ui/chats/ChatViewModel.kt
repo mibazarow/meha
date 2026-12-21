@@ -6,12 +6,14 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.andharness.ru.data.attachments.AttachmentStore
+import com.andharness.ru.data.db.entity.MessageEntity
 import com.andharness.ru.domain.agent.AgentOrchestrator
 import com.andharness.ru.domain.agent.AgentRunPriority
 import com.andharness.ru.domain.agent.AgentState
 import com.andharness.ru.domain.chat.ChatRepository
 import com.andharness.ru.domain.chat.ChatSearch
 import com.andharness.ru.domain.chat.ChatTitleGenerator
+import com.andharness.ru.domain.chat.VoiceChat
 import com.andharness.ru.domain.permission.PermissionManager
 import com.andharness.ru.domain.ui.ActiveChatTracker
 import com.andharness.ru.domain.ui.UiInteractionBridge
@@ -62,6 +64,10 @@ class ChatViewModel @Inject constructor(
      */
     private var searchJob: Job? = null
 
+    /** Id of the newest assistant reply already handled, so history is not read aloud on open. */
+    private var lastSeenFinalAssistantId = 0L
+    private var assistantHistoryInitialized = false
+
     // --- Responsibility-specific collaborators ----------------------------------------------
     private val voice: ChatVoiceController = ChatVoiceController(
         appContext = appContext,
@@ -102,7 +108,12 @@ class ChatViewModel @Inject constructor(
         if (chatId > 0L) ActiveChatTracker.onChatOpened(chatId)
         viewModelScope.launch {
             repository.observeChat(chatId).collect { chat ->
-                stateHolder.update { it.copy(title = chat?.title.orEmpty()) }
+                stateHolder.update {
+                    it.copy(
+                        title = chat?.title.orEmpty(),
+                        isVoiceChat = VoiceChat.isVoiceTitle(chat?.title.orEmpty())
+                    )
+                }
             }
         }
         viewModelScope.launch {
@@ -113,6 +124,7 @@ class ChatViewModel @Inject constructor(
                         error = null
                     )
                 }
+                maybeSpeakNewReply(messages)
             }
         }
         viewModelScope.launch {
@@ -186,6 +198,42 @@ class ChatViewModel @Inject constructor(
             if (seed.autoRun) send()
         }
     }
+
+    /**
+     * In the voice chat, speaks a newly finished assistant reply automatically. The first emission
+     * only records the newest existing reply, so opening the voice chat never replays history
+     * aloud; a reply that finished while the screen is in the background is skipped by
+     * [ChatVoiceController.speakAuto].
+     */
+    private fun maybeSpeakNewReply(messages: List<MessageEntity>) {
+        val newestFinalAssistant = messages
+            .lastOrNull { it.role == "assistant" && !it.isStreaming && it.content.isNotBlank() }
+        if (!assistantHistoryInitialized) {
+            assistantHistoryInitialized = true
+            lastSeenFinalAssistantId = newestFinalAssistant?.id ?: 0L
+            return
+        }
+        if (newestFinalAssistant != null && newestFinalAssistant.id > lastSeenFinalAssistantId) {
+            lastSeenFinalAssistantId = newestFinalAssistant.id
+            if (stateHolder.current.isVoiceChat) {
+                voice.speakAuto(newestFinalAssistant.content)
+            }
+        }
+    }
+
+    /** Voice chat: sends the recognised utterance as the next user message. */
+    fun submitVoiceUtterance(text: String) {
+        val clean = text.trim()
+        if (clean.isEmpty() || stateHolder.current.isStreaming) return
+        stateHolder.update { it.copy(input = clean, error = null, attachmentNotice = null) }
+        sendCoordinator.send()
+    }
+
+    /** Voice chat: stops the current spoken reply (also called when dictation starts). */
+    fun stopSpeaking() = voice.stopSpeaking()
+
+    /** Voice chat: the screen became visible again, auto-speak may play replies. */
+    fun onEnterForeground() = voice.onEnterForeground()
 
     fun onInputChange(value: String) {
         stateHolder.update { it.copy(input = value, error = null) }

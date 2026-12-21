@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andharness.ru.R
+import com.andharness.ru.domain.chat.VoiceChat
 import com.andharness.ru.ui.components.EnterAnimationTracker
 import com.andharness.ru.ui.components.enterAnimation
 
@@ -143,6 +144,15 @@ fun ChatListScreen(
     // списка удаляется только после подтверждения.
     var pendingDelete by remember { mutableStateOf<ChatListRow?>(null) }
 
+    // The always-pinned voice chat lives ABOVE the search field; the list below holds every other
+    // chat (including user-pinned ones).
+    val voiceRow = remember(state.chats) {
+        state.chats.firstOrNull { VoiceChat.isVoiceTitle(it.chat.title) }
+    }
+    val otherChats = remember(state.chats) {
+        state.chats.filterNot { VoiceChat.isVoiceTitle(it.chat.title) }
+    }
+
     Scaffold(
         topBar = {
             // No title/header any more: the compact search pill IS the top of the screen. It lives
@@ -155,9 +165,10 @@ fun ChatListScreen(
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
-                    .padding(start = 18.dp, end = 16.dp, top = 12.dp, bottom = 8.dp)
+                    .padding(top = 10.dp, bottom = 8.dp)
             ) {
                 androidx.compose.foundation.layout.Row(
+                    modifier = Modifier.padding(start = 18.dp, end = 16.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     com.andharness.ru.ui.components.MehaMark(size = 38.dp)
@@ -175,12 +186,24 @@ fun ChatListScreen(
                         )
                     }
                 }
-                Spacer(modifier = Modifier.height(12.dp))
+                if (voiceRow != null) {
+                    Spacer(modifier = Modifier.height(8.dp))
+                    VoiceChatCard(
+                        row = voiceRow,
+                        now = now,
+                        onClick = { onChatClick(voiceRow.chat.id) }
+                    )
+                    // Double the breathing room between the voice card and the search field.
+                    Spacer(modifier = Modifier.height(16.dp))
+                } else {
+                    Spacer(modifier = Modifier.height(12.dp))
+                }
                 ChatSearchField(
                     query = state.query,
                     onQueryChange = viewModel::onQueryChange,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 16.dp)
                         .height(46.dp)
                 )
             }
@@ -213,7 +236,7 @@ fun ChatListScreen(
                         isSearching = state.isSearching,
                         onChatClick = onChatClick
                     )
-                } else if (state.chats.isEmpty()) {
+                } else if (otherChats.isEmpty()) {
                     Column(
                         modifier = Modifier
                             .align(Alignment.Center)
@@ -248,7 +271,7 @@ fun ChatListScreen(
                         contentPadding = PaddingValues(top = 2.dp, bottom = 94.dp)
                     ) {
                         itemsIndexed(
-                            items = state.chats,
+                            items = otherChats,
                             key = { _, row -> row.chat.id }
                         ) { index, row ->
                             // Каскадный вход строки (and-fade-up + задержки); шапка, поиск и
@@ -274,7 +297,7 @@ fun ChatListScreen(
                                         swipeProgress = swipeProgress
                                     )
                                 }
-                                if (index < state.chats.lastIndex) {
+                                if (index < otherChats.lastIndex) {
                                     HorizontalDivider(
                                         modifier = Modifier.padding(start = 74.dp, end = 16.dp),
                                         thickness = androidx.compose.ui.unit.Dp.Hairline,

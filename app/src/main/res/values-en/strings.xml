@@ -263,6 +263,18 @@
     <string name="chat_unpin_cd">Unpin</string>
     <string name="chat_delete_cd">Delete chat</string>
     <string name="chat_row_actions_cd">Chat actions</string>
+    <string name="voice_empty_title">Voice mode</string>
+    <string name="voice_empty_hint">Tap the microphone and say your task — Meha will answer with text and voice.</string>
+    <string name="voice_mic_idle">Tap and speak</string>
+    <string name="voice_listening">Listening…</string>
+    <string name="voice_listening_hint">Tap again to finish</string>
+    <string name="voice_answering">Meha is answering…</string>
+    <string name="voice_answering_hint">Tap to stop</string>
+    <string name="voice_speaking">Reading the answer aloud…</string>
+    <string name="voice_you_saying">You are saying:</string>
+    <string name="voice_mic_cd">Start dictation</string>
+    <string name="voice_stop_cd">Stop answering</string>
+    <string name="voice_listening_cd">Recording — tap to finish</string>
     <string name="chat_no_messages">No messages</string>
     <string name="chat_preview_you_prefix">You: %1$s</string>
 

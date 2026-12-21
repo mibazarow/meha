@@ -265,8 +265,11 @@ fun ChatScreen(
         }
     }
 
-    // §21: never keep talking off-screen — stop the assistant's per-message TTS when the chat
-    // screen is no longer visible. (Dictation was removed in redesign §2 phase 5.)
+    // §21: never keep talking off-screen — stop the assistant's TTS when the chat screen is no
+    // longer visible; returning to the screen re-enables auto-speak in the voice chat.
+    LifecycleEventEffect(Lifecycle.Event.ON_START) {
+        viewModel.onEnterForeground()
+    }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) {
         viewModel.onLeaveForeground()
     }
@@ -366,23 +369,32 @@ fun ChatScreen(
                     viewModel.onInputChange(prompt)
                     composerFocusTick++
                 },
-                onOpenProvider = onOpenProvider
+                onOpenProvider = onOpenProvider,
+                voiceMode = state.isVoiceChat
             )
 
-            // §19.2: staged attachments are shown as tiles above the input until the message is sent.
-            if (state.attachments.isNotEmpty()) {
-                AttachmentTiles(
-                    attachments = state.attachments,
-                    enabled = !state.isStreaming,
-                    onRemove = viewModel::removeAttachment
+            if (state.isVoiceChat) {
+                // Voice chat: there is NO text composer; the large mic panel owns the bottom area.
+                VoiceChatPanel(
+                    state = state,
+                    viewModel = viewModel
+                )
+            } else {
+                // §19.2: staged attachments are shown as tiles above the input until the message is sent.
+                if (state.attachments.isNotEmpty()) {
+                    AttachmentTiles(
+                        attachments = state.attachments,
+                        enabled = !state.isStreaming,
+                        onRemove = viewModel::removeAttachment
+                    )
+                }
+
+                ChatComposer(
+                    state = state,
+                    viewModel = viewModel,
+                    focusRequestTick = composerFocusTick
                 )
             }
-
-            ChatComposer(
-                state = state,
-                viewModel = viewModel,
-                focusRequestTick = composerFocusTick
-            )
         }
     }
 }

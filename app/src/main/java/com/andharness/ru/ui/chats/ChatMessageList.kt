@@ -73,7 +73,8 @@ internal fun ChatMessageList(
     onSpeak: (String) -> Unit,
     modifier: Modifier = Modifier,
     onSuggestionClick: (String) -> Unit = {},
-    onOpenProvider: (() -> Unit)? = null
+    onOpenProvider: (() -> Unit)? = null,
+    voiceMode: Boolean = false
 ) {
     val visibleMessages = ChatTranscriptVisibility.visible(state.messages, state.streamingMessageId)
     val listState = rememberLazyListState()
@@ -147,7 +148,11 @@ internal fun ChatMessageList(
             .enterAnimation()
     ) {
         if (showEmptyState) {
-            EmptyChatState(onSuggestionClick = onSuggestionClick)
+            if (voiceMode) {
+                VoiceEmptyState()
+            } else {
+                EmptyChatState(onSuggestionClick = onSuggestionClick)
+            }
         }
         LazyColumn(
             state = listState,
@@ -361,6 +366,39 @@ private fun EmptyChatState(onSuggestionClick: (String) -> Unit) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun VoiceEmptyState() {
+    val scheme = MaterialTheme.colorScheme
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(horizontal = 36.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center
+    ) {
+        com.andharness.ru.ui.components.MehaMark(size = 72.dp)
+        androidx.compose.foundation.layout.Spacer(
+            modifier = Modifier.height(18.dp)
+        )
+        Text(
+            text = stringResource(R.string.voice_empty_title),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.SemiBold,
+            color = scheme.onSurface,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
+        androidx.compose.foundation.layout.Spacer(
+            modifier = Modifier.height(8.dp)
+        )
+        Text(
+            text = stringResource(R.string.voice_empty_hint),
+            style = MaterialTheme.typography.bodyMedium,
+            color = scheme.onSurfaceVariant,
+            textAlign = androidx.compose.ui.text.style.TextAlign.Center
+        )
     }
 }
 

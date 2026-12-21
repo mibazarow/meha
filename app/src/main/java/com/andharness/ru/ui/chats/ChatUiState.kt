@@ -8,6 +8,10 @@ import com.andharness.ru.domain.ui.UiRequest
 
 data class ChatUiState(
     val title: String = "",
+    /** True for the always-pinned «Голосовой чат»: mic panel instead of the text composer. */
+    val isVoiceChat: Boolean = false,
+    /** True while the chat's TTS engine is speaking the current answer (manual or automatic). */
+    val isSpeaking: Boolean = false,
     val messages: List<MessageEntity> = emptyList(),
     val input: String = "",
     val isStreaming: Boolean = false,

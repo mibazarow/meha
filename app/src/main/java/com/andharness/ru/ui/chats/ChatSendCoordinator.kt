@@ -6,6 +6,7 @@ import com.andharness.ru.domain.agent.AgentRunOutcome
 import com.andharness.ru.domain.chat.AttachmentPolicy
 import com.andharness.ru.domain.chat.ChatAttachment
 import com.andharness.ru.domain.chat.ChatTitleGenerator
+import com.andharness.ru.domain.chat.VoiceChat
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -33,6 +34,7 @@ internal class ChatSendCoordinator(
         val text = current.input
         val pending = current.attachments
         val isFirstMessage = current.messages.isEmpty()
+        val isVoiceChat = current.isVoiceChat || VoiceChat.isVoiceTitle(current.title)
         state.update {
             it.copy(input = "", attachments = emptyList(), error = null, attachmentNotice = null)
         }
@@ -91,7 +93,7 @@ internal class ChatSendCoordinator(
                 }
                 return@launch
             }
-            if (isFirstMessage) {
+            if (isFirstMessage && !isVoiceChat) {
                 titleGenerator.renameFromFirstMessage(
                     chatId,
                     AttachmentPolicy.buildUserText(text, saved)
