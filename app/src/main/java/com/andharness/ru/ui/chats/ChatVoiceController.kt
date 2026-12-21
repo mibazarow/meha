@@ -22,6 +22,46 @@ internal class ChatVoiceController(
 
     private var foreground = true
 
+    private val prefs = VoicePrefs(appContext)
+
+    /** True while the current utterance is a short action announcement, not the reply itself. */
+    private var announcing = false
+
+    /** Invoked on the main thread when a REPLY (not an announcement) finished speaking aloud. */
+    var onReplyFinished: (() -> Unit)? = null
+
+    val speechRate: Float get() = prefs.speechRate
+    val continuousDialog: Boolean get() = prefs.continuousDialog
+    val announceActions: Boolean get() = prefs.announceActions
+
+    fun setSpeechRate(rate: Float) {
+        prefs.speechRate = rate
+        tts?.speechRate = prefs.speechRate
+    }
+
+    fun setContinuousDialog(enabled: Boolean) {
+        prefs.continuousDialog = enabled
+    }
+
+    fun setAnnounceActions(enabled: Boolean) {
+        prefs.announceActions = enabled
+    }
+
+    /**
+     * Speaks a short tool-status announcement («Выполняю: …»). Skipped while a reply is already
+     * being spoken so an announcement can never cut the answer off.
+     */
+    fun announce(text: String) {
+        if (!foreground || !prefs.announceActions || state.current.isSpeaking) return
+        val clean = text.trim()
+        if (clean.isEmpty()) return
+        announcing = true
+        if (ensureTts().speak(clean) != true) {
+            announcing = false
+            state.update { it.copy(isSpeaking = false) }
+        }
+    }
+
     /**
      * Speaks one assistant message on demand (the per-message «Озвучить» action). A missing or
      * unavailable engine is reported honestly through [ChatUiState.error] — never a crash.
@@ -42,6 +82,7 @@ internal class ChatVoiceController(
     private fun speak(text: String) {
         val clean = text.trim()
         if (clean.isEmpty()) return
+        announcing = false
         if (ensureTts().speak(clean) != true) {
             state.update { it.copy(error = TTS_UNAVAILABLE_MESSAGE, isSpeaking = false) }
         }
@@ -77,16 +118,22 @@ internal class ChatVoiceController(
 
     /** Returns the shared [TtsController], creating it (and its callbacks) lazily. */
     private fun ensureTts(): TtsController = tts ?: TtsController(appContext).also { controller ->
+        controller.speechRate = prefs.speechRate
         controller.onUtteranceStart = {
             state.update { it.copy(isSpeaking = true) }
         }
         controller.onUtteranceDone = {
             state.update { it.copy(isSpeaking = false) }
+            val wasAnnouncement = announcing
+            announcing = false
+            if (!wasAnnouncement) onReplyFinished?.invoke()
         }
         controller.onUtteranceError = {
+            announcing = false
             state.update { it.copy(isSpeaking = false) }
         }
         controller.onUnavailable = { message ->
+            announcing = false
             state.update { it.copy(error = message, isSpeaking = false) }
         }
     }.also { tts = it }

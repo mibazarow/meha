@@ -222,6 +222,7 @@ object ToolLabels {
         "automation_rule_create" to "Создаю правило автоматизации",
         "automation_rule_list" to "Смотрю правила автоматизации",
         "automation_rule_toggle" to "Включаю или выключаю правило",
+        "automation_rule_test" to "Проверяю правило автоматизации",
         "automation_rule_delete" to "Удаляю правило автоматизации",
         "events_recent" to "Смотрю события автоматизации",
         "automation_suggestions" to "Ищу подсказки автоматизаций",
@@ -438,6 +439,7 @@ object ToolLabels {
         "notification_post" to "Отправляю уведомление",
         "notification_open" to "Открываю уведомление",
         "notification_reply" to "Отвечаю на уведомление",
+        "notification_action" to "Нажимаю кнопку уведомления",
         "notification_dismiss" to "Закрываю уведомление",
         "notification_clear_all" to "Закрываю все уведомления",
         "notification_extras" to "Читаю подробности уведомления",
@@ -620,7 +622,9 @@ object ToolLabels {
         "objective_run" to "Запускаю цель в фоне",
         "objective_stop" to "Останавливаю фоновую цель",
         "objective_workers_status" to "Смотрю фоновые цели",
-        "objective_concurrency_set" to "Настраиваю параллельность целей"
+        "objective_concurrency_set" to "Настраиваю параллельность целей",
+        "shizuku_status" to "Проверяю Shizuku",
+        "shizuku_shell" to "Выполняю команду через Shizuku",
     )
 
     /** Returns a short human-readable Russian label for [tool]. Unknown names degrade gracefully. */

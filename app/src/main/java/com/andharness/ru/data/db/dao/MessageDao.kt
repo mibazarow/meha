@@ -15,6 +15,10 @@ interface MessageDao {
     @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY createdAt ASC, id ASC")
     fun observeByChatId(chatId: Long): Flow<List<MessageEntity>>
 
+    /** Newest [limit] messages of one chat, newest first (callers reverse for chronological order). */
+    @Query("SELECT * FROM messages WHERE chatId = :chatId ORDER BY createdAt DESC, id DESC LIMIT :limit")
+    suspend fun recentByChatId(chatId: Long, limit: Int): List<MessageEntity>
+
     /**
      * The last *visible* message of every chat, for the chat-list preview. One row per chat — no
      * per-chat round trip (avoids N+1 on the list).

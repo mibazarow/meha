@@ -53,6 +53,6 @@ class DefaultToolsSnapshotTest {
 
     private companion object {
         /** Frozen pre-refactor catalog size — see `app/src/test/resources/tool_names.txt`. */
-        const val EXPECTED_TOOL_COUNT = 546
+        const val EXPECTED_TOOL_COUNT = 550
     }
 }

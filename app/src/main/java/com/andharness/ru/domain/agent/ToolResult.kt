@@ -17,4 +17,10 @@ data class ToolResult(
      * It never enters the model's working history — only [output] does.
      */
     val payload: String? = null,
+    /**
+     * Tool names discovered by `tool_search` in this call. The orchestrator adds their schemas to
+     * the request for the FOLLOWING iterations, so the model can call a discovered tool with its
+     * real parameters instead of guessing them from a one-line description.
+     */
+    val discoveredTools: List<String> = emptyList(),
 )

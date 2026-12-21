@@ -18,11 +18,13 @@ import com.andharness.ru.data.clipboard.ClipboardForegroundCapture
 import com.andharness.ru.data.notifications.NotificationHelper
 import com.andharness.ru.data.prefs.LicenseStore
 import com.andharness.ru.domain.chat.ChatRepository
+import com.andharness.ru.domain.chat.VoiceChat
 import com.andharness.ru.domain.locale.AppLocale
 import com.andharness.ru.domain.settings.LlmSettingsStore
 import com.andharness.ru.domain.ui.ActiveChatTracker
 import com.andharness.ru.inbound.InboundIntents
 import com.andharness.ru.service.OverlayAssistantService
+import com.andharness.ru.ui.chats.VoiceAutoListenBus
 import com.andharness.ru.ui.navigation.AppNavHost
 import com.andharness.ru.ui.navigation.ChatDeepLink
 import com.andharness.ru.ui.navigation.DeepLinkRouting
@@ -299,17 +301,25 @@ class MainActivity : AppCompatActivity() {
         val key = intent.getStringExtra(InboundIntents.EXTRA_INBOUND_KEY) ?: return false
         val openChatId = intent.getLongExtra(InboundIntents.EXTRA_OPEN_CHAT_ID, -1L)
         val wantsNewChat = intent.getBooleanExtra(InboundIntents.EXTRA_NEW_CHAT, false)
-        if (openChatId == -1L && !wantsNewChat) return false
+        val wantsVoiceChat = intent.getBooleanExtra(InboundIntents.EXTRA_VOICE_CHAT, false)
+        if (openChatId == -1L && !wantsNewChat && !wantsVoiceChat) return false
         if (key == handledDeepLinkKey) return true
         handledDeepLinkKey = key
 
         lifecycleScope.launch {
-            val chatId = if (openChatId != -1L) {
-                openChatId.takeIf { chatRepository.observeChat(it).first() != null }
-            } else {
-                chatRepository.createChat("Новый чат")
+            val chatId = when {
+                openChatId != -1L -> openChatId.takeIf { chatRepository.observeChat(it).first() != null }
+                wantsVoiceChat -> {
+                    // The pinned voice chat is found by its static title or created on the spot, so
+                    // the assistant gesture works even before the chat list has been opened once.
+                    val existing = chatRepository.observeChats().first()
+                        .firstOrNull { VoiceChat.isVoiceTitle(it.title) }?.id
+                    existing ?: chatRepository.createChat(VoiceChat.TITLE)
+                }
+                else -> chatRepository.createChat("Новый чат")
             }
             if (chatId != null) {
+                if (wantsVoiceChat) VoiceAutoListenBus.requestAutoListen()
                 deepLink.value = ChatDeepLink(chatId)
             } else {
                 // The target chat vanished (deleted between the tap and the hand-off): fall back to

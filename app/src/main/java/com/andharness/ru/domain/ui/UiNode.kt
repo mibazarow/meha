@@ -30,6 +30,16 @@ data class UiNode(
     val editable: Boolean = false,
     /** `AccessibilityNodeInfo.isScrollable` (kept for reporting; not used by the resolver). */
     val scrollable: Boolean = false,
+    /** `AccessibilityNodeInfo.isVisibleToUser`; invisible nodes are never offered as targets. */
+    val visibleToUser: Boolean = true,
+    /** `AccessibilityNodeInfo.isEnabled`; a disabled control looks clickable but ignores taps. */
+    val enabled: Boolean = true,
+    /** `AccessibilityNodeInfo.isChecked` (checkbox, switch, tab, menu item). */
+    val checked: Boolean = false,
+    /** `AccessibilityNodeInfo.isSelected` (selected tab / list item). */
+    val selected: Boolean = false,
+    /** `AccessibilityNodeInfo.isFocused`. */
+    val focused: Boolean = false,
     val children: List<UiNode> = emptyList(),
     /**
      * Opaque platform handle (an `AccessibilityNodeInfo` in production) carried through resolution so

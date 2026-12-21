@@ -10,6 +10,8 @@ import com.andharness.ru.data.db.entity.MessageEntity
 import com.andharness.ru.domain.agent.AgentOrchestrator
 import com.andharness.ru.domain.agent.AgentRunPriority
 import com.andharness.ru.domain.agent.AgentState
+import com.andharness.ru.domain.agent.ToolActivityState
+import com.andharness.ru.domain.agent.ToolLabels
 import com.andharness.ru.domain.chat.ChatRepository
 import com.andharness.ru.domain.chat.ChatSearch
 import com.andharness.ru.domain.chat.ChatTitleGenerator
@@ -68,6 +70,9 @@ class ChatViewModel @Inject constructor(
     private var lastSeenFinalAssistantId = 0L
     private var assistantHistoryInitialized = false
 
+    /** Last tool step announced aloud in this chat, so each running step is spoken once. */
+    private var lastAnnouncedTool: String? = null
+
     // --- Responsibility-specific collaborators ----------------------------------------------
     private val voice: ChatVoiceController = ChatVoiceController(
         appContext = appContext,
@@ -103,6 +108,22 @@ class ChatViewModel @Inject constructor(
     )
 
     init {
+        // Voice preferences + «continuous dialogue»: when a reply finished speaking aloud and the
+        // user enabled continuous mode, bump the listen token so the panel re-opens the microphone.
+        voice.onReplyFinished = {
+            if (stateHolder.current.isVoiceChat && voice.continuousDialog &&
+                !stateHolder.current.isStreaming
+            ) {
+                stateHolder.update { it.copy(voiceListenToken = it.voiceListenToken + 1) }
+            }
+        }
+        stateHolder.update {
+            it.copy(
+                voiceSpeechRate = voice.speechRate,
+                voiceContinuousDialog = voice.continuousDialog,
+                voiceAnnounceActions = voice.announceActions
+            )
+        }
         // update.md bug #5: this ViewModel lives exactly as long as the chat screen is open, so it is
         // the reliable "which chat is the user looking at" publisher for the notification gate.
         if (chatId > 0L) ActiveChatTracker.onChatOpened(chatId)
@@ -161,6 +182,19 @@ class ChatViewModel @Inject constructor(
                         streamingMessageId = streamingMessageId,
                         streamingText = streamingText
                     )
+                }
+                // Voice chat with «озвучивать действия»: announce each newly started tool step
+                // (human label only, never arguments). Never interrupts a reply being spoken.
+                if (forThisChat && stateHolder.current.isVoiceChat && voice.announceActions) {
+                    val activity = status.toolActivity
+                    if (activity == null) {
+                        lastAnnouncedTool = null
+                    } else if (activity.state == ToolActivityState.RUNNING &&
+                        activity.tool != lastAnnouncedTool
+                    ) {
+                        lastAnnouncedTool = activity.tool
+                        voice.announce(ToolLabels.label(activity.tool))
+                    }
                 }
             }
         }
@@ -231,6 +265,24 @@ class ChatViewModel @Inject constructor(
 
     /** Voice chat: stops the current spoken reply (also called when dictation starts). */
     fun stopSpeaking() = voice.stopSpeaking()
+
+    /** Voice chat: changes the TTS speech-rate multiplier (0.5×–2.0×). */
+    fun setVoiceSpeechRate(rate: Float) {
+        voice.setSpeechRate(rate)
+        stateHolder.update { it.copy(voiceSpeechRate = voice.speechRate) }
+    }
+
+    /** Voice chat: toggles «непрерывный диалог» (listen again after the reply was spoken). */
+    fun setVoiceContinuousDialog(enabled: Boolean) {
+        voice.setContinuousDialog(enabled)
+        stateHolder.update { it.copy(voiceContinuousDialog = enabled) }
+    }
+
+    /** Voice chat: toggles spoken tool-step announcements (labels only). */
+    fun setVoiceAnnounceActions(enabled: Boolean) {
+        voice.setAnnounceActions(enabled)
+        stateHolder.update { it.copy(voiceAnnounceActions = enabled) }
+    }
 
     /** Voice chat: the screen became visible again, auto-speak may play replies. */
     fun onEnterForeground() = voice.onEnterForeground()

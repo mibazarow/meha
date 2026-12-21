@@ -60,6 +60,31 @@ interface AgentOrchestrator {
         priority: AgentRunPriority = AgentRunPriority.INTERACTIVE
     ): AgentRunOutcome
 
+    /**
+     * Restricted variant of [start] for runs triggered by EXTERNAL events (automation rules fed by
+     * SMS / notifications / web pages): `dangerous` catalog tools (send, call, delete, install, …)
+     * are refused with an honest explanation instead of executing unattended.
+     *
+     * The default implementation ignores the restriction so simple fakes stay source-compatible;
+     * the production orchestrator overrides it.
+     */
+    fun start(
+        chatId: Long,
+        userMessage: String,
+        attachments: List<ChatAttachment> = emptyList(),
+        priority: AgentRunPriority = AgentRunPriority.INTERACTIVE,
+        allowDangerousTools: Boolean = true
+    ): AgentRunOutcome = start(chatId, userMessage, attachments, priority)
+
+    /** Restricted suspending variant of [run]; see the [start] overload above. */
+    suspend fun run(
+        chatId: Long,
+        userMessage: String,
+        attachments: List<ChatAttachment> = emptyList(),
+        priority: AgentRunPriority = AgentRunPriority.INTERACTIVE,
+        allowDangerousTools: Boolean = true
+    ): AgentRunOutcome = run(chatId, userMessage, attachments, priority)
+
     /** Cancels the run of the currently viewed chat, if any (backward-compatible shortcut). */
     fun cancel()
 

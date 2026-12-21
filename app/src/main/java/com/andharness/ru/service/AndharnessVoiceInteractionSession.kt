@@ -3,11 +3,9 @@ package com.andharness.ru.service
 import android.app.assist.AssistContent
 import android.app.assist.AssistStructure
 import android.content.Context
-import android.content.Intent
 import android.os.Bundle
 import android.service.voice.VoiceInteractionSession
 import android.util.Log
-import com.andharness.ru.MainActivity
 
 /**
  * Minimal `VoiceInteractionSession` backing the assistant role (backlog #11).
@@ -61,11 +59,11 @@ class AndharnessVoiceInteractionSession(context: Context) : VoiceInteractionSess
         if (opened) return
         opened = true
         try {
-            val intent = Intent(context, MainActivity::class.java).apply {
-                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            }
+            // The system assistant gesture means «listen now»: open the pinned voice chat and
+            // start dictation immediately instead of dumping the user on the chat list.
+            val intent = com.andharness.ru.inbound.InboundIntents.voiceChat(context)
             context.startActivity(intent)
-            Log.i(TAG, "assistant session ($source): MainActivity opened")
+            Log.i(TAG, "assistant session ($source): voice chat opened for listening")
         } catch (e: Exception) {
             Log.e(TAG, "assistant session ($source): failed to open MainActivity", e)
         } finally {

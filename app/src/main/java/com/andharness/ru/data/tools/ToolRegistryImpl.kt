@@ -19,6 +19,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import com.andharness.ru.domain.serialization.AppJson
+import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -48,7 +49,13 @@ class ToolRegistryImpl @Inject constructor(
 
     private val parser = AppJson.Lenient
 
+    /** Tool names whose catalog definition is marked `dangerous = true`. */
+    private val dangerousNames: Set<String> =
+        toolDefinitions.filter { it.dangerous }.map { it.name }.toSet()
+
     override fun definitions(): List<LlmTool> = definitions
+
+    override fun dangerousTools(): Set<String> = dangerousNames
 
     /**
      * EN variants of the catalog, built once on first request. Lazy so a Russian-only session never
@@ -165,6 +172,13 @@ class ToolRegistryImpl @Inject constructor(
         // (e.g. a dynamic MCP tool) is left untouched. See [coerceArguments].
         val schema = parametersByName[name]
         val args = if (schema != null) coerceArguments(schema, obj) else obj
+        if (schema != null) {
+            // Schema validation BEFORE the handler runs: a missing required parameter or a value
+            // outside a declared enum is reported to the model with the exact expectation, instead
+            // of letting the handler fail halfway or silently act on a default.
+            val problem = validateArguments(schema, args)
+            if (problem != null) return ToolResult(false, problem)
+        }
         val handler = handlerMap[name]
         if (handler == null) {
             // Dynamic MCP tools are not in the static handler set (they depend on the user's live
@@ -245,21 +259,52 @@ class ToolRegistryImpl @Inject constructor(
     }
 
     /** Declared JSON Schema `type` of one property, lower-cased, or `null` if absent/non-scalar. */
-    private fun declaredType(properties: JsonObject, key: String): String? =
-        ((properties[key] as? JsonObject)?.get("type") as? JsonPrimitive)
-            ?.contentOrNull?.trim()?.lowercase()
+    private fun declaredType(properties: JsonObject, key: String): String? {
+        val prop = properties[key] as? JsonObject ?: return null
+        val raw = prop["type"]
+        val name = when (raw) {
+            is JsonPrimitive -> raw.contentOrNull
+            is JsonArray -> raw.firstOrNull()?.let { (it as? JsonPrimitive)?.contentOrNull }
+            else -> null
+        }
+        return name?.trim()?.lowercase()?.takeIf { it.isNotEmpty() && it != "null" }
+    }
 
     private fun coerceScalar(declaredType: String?, value: JsonElement): JsonElement {
         val primitive = value as? JsonPrimitive ?: return value
         if (!primitive.isString) return value
         val text = primitive.content
+        val trimmed = text.trim()
         return when (declaredType) {
             "string" -> value
             "boolean" ->
                 parseBoolean(text)?.let { JsonPrimitive(it) }
                     ?: if (isNullText(text)) JsonNull else value
+            "integer" -> trimmed.toLongOrNull()?.let { JsonPrimitive(it) }
+                ?: if (isNullText(text)) JsonNull else value
+            "number" -> trimmed.toDoubleOrNull()?.takeIf { it.isFinite() }?.let { JsonPrimitive(it) }
+                ?: if (isNullText(text)) JsonNull else value
+            "array", "object" -> parseStructured(declaredType, trimmed)
+                ?: if (isNullText(text)) JsonNull else value
             null -> value
             else -> if (isNullText(text)) JsonNull else value
+        }
+    }
+
+    /** A local model sometimes sends an array/object as a JSON-encoded string; parse it back. */
+    private fun parseStructured(declaredType: String, trimmed: String): JsonElement? {
+        val looksStructured = when (declaredType) {
+            "array" -> trimmed.startsWith("[")
+            "object" -> trimmed.startsWith("{")
+            else -> false
+        }
+        if (!looksStructured) return null
+        return runCatching { parser.parseToJsonElement(trimmed) }.getOrNull()?.takeIf { parsed ->
+            when (declaredType) {
+                "array" -> parsed is JsonArray
+                "object" -> parsed is JsonObject
+                else -> false
+            }
         }
     }
 
@@ -270,6 +315,50 @@ class ToolRegistryImpl @Inject constructor(
         "true", "1", "yes", "да" -> true
         "false", "0", "no", "нет" -> false
         else -> null
+    }
+
+    /**
+     * Checks the schema's `required` list and per-property `enum` values. Returns a Russian,
+     * actionable error naming the missing/wrong parameter and the expected shape, or `null`.
+     */
+    private fun validateArguments(schema: JsonObject, args: JsonObject): String? {
+        val properties = schema["properties"] as? JsonObject ?: JsonObject(emptyMap())
+        val required = (schema["required"] as? JsonArray)
+            ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+            .orEmpty()
+        for (name in required) {
+            val value = args[name]
+            if (value == null || value is JsonNull) {
+                return "Ошибка аргументов: не хватает обязательного параметра «$name». " +
+                    describeSchema(properties)
+            }
+        }
+        for ((name, rawSchema) in properties) {
+            val prop = rawSchema as? JsonObject ?: continue
+            val value = args[name] as? JsonPrimitive ?: continue
+            if (value is JsonNull) continue
+            val allowed = (prop["enum"] as? JsonArray)
+                ?.mapNotNull { (it as? JsonPrimitive)?.contentOrNull }
+                .orEmpty()
+            if (allowed.isNotEmpty() && value.content !in allowed) {
+                return "Ошибка аргументов: параметр «$name» = «${value.content}» не из допустимых " +
+                    "значений: ${allowed.joinToString(", ")}."
+            }
+        }
+        return null
+    }
+
+    /** One compact line listing the declared parameters for an error message. */
+    private fun describeSchema(properties: JsonObject): String {
+        if (properties.isEmpty()) return "Параметров нет."
+        val parts = properties.entries.map { (name, raw) ->
+            val prop = raw as? JsonObject
+            val type = declaredType(properties, name) ?: "any"
+            val desc = (prop?.get("description") as? JsonPrimitive)?.contentOrNull
+                ?.replace('\n', ' ')?.trim()?.take(80)
+            if (desc.isNullOrEmpty()) "$name: $type" else "$name: $type — $desc"
+        }
+        return "Ожидаемые параметры: " + parts.joinToString("; ") + "."
     }
 
     /**
@@ -301,8 +390,9 @@ class ToolRegistryImpl @Inject constructor(
                 val description = descriptionByName[name].orEmpty().replace('\n', ' ').trim()
                 appendLine("- $name — ${description.take(TOOL_SEARCH_SNIPPET_CHARS)}")
             }
+            appendLine("Схемы найденных инструментов добавлены в запрос — вызывай их по имени.")
         }
-        return ToolResult(true, text.trim())
+        return ToolResult(true, text.trim(), discoveredTools = matches)
     }
 
     /** Deterministic health check of the non-interactive tools (see [SelfTestCases]). */

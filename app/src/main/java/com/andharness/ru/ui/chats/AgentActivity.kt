@@ -42,7 +42,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
@@ -64,6 +66,7 @@ import com.andharness.ru.ui.components.AppDurationFastMillis
 import com.andharness.ru.ui.components.AppDurationMediumMillis
 import com.andharness.ru.ui.components.AppEasingOut
 import com.andharness.ru.ui.components.rememberMotionDurationScale
+import kotlinx.coroutines.delay
 
 /** At most this many steps are rendered; older ones collapse into a muted summary line. */
 private const val MAX_VISIBLE_STEPS = 7
@@ -199,7 +202,21 @@ private fun StepRow(
             enter.animateTo(1f, tween(AppDurationMediumMillis + 20, easing = AppEasingOut))
         }
     }
-    val label = ToolLabels.label(step.tool)
+    val baseLabel = ToolLabels.label(step.tool)
+    val label = if (step.dangerous) "⚠ $baseLabel" else baseLabel
+    // Honest progress for a possibly long tool: the elapsed seconds appear after 2 s.
+    var elapsedSec by remember(step.id, step.state) { mutableIntStateOf(0) }
+    LaunchedEffect(step.state) {
+        while (step.state == ToolActivityState.RUNNING) {
+            delay(1_000)
+            elapsedSec++
+        }
+    }
+    val displayLabel = if (step.state == ToolActivityState.RUNNING && elapsedSec >= 2) {
+        "$label · $elapsedSec с"
+    } else {
+        label
+    }
     val labelColor by animateColorAsState(
         targetValue = when (step.state) {
             ToolActivityState.FAILED -> scheme.error
@@ -255,7 +272,7 @@ private fun StepRow(
         }
         Spacer(modifier = Modifier.width(8.dp))
         Text(
-            text = label,
+            text = displayLabel,
             style = MaterialTheme.typography.bodyMedium.copy(fontWeight = FontWeight.Medium),
             color = labelColor,
             modifier = Modifier

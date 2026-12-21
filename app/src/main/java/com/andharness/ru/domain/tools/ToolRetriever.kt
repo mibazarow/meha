@@ -96,7 +96,9 @@ object ToolRetriever {
         query: String,
         recentToolNames: List<String>,
         k: Int = DEFAULT_K,
-        core: Set<String> = CORE_TOOLS
+        core: Set<String> = CORE_TOOLS,
+        semanticToolNames: List<String> = emptyList(),
+        cacheKey: String? = null
     ): Selection {
         if (all.isEmpty()) return Selection(emptyList(), matched = 0, degraded = false)
         val effectiveK = k.coerceIn(MIN_K, MAX_K)
@@ -111,11 +113,16 @@ object ToolRetriever {
 
         val explicit = explicitlyNamed(query, all)
         val recent = boundedRecent(recentToolNames, byName)
-        val scored = search(all, query, effectiveK)
+        val scored = if (cacheKey != null) {
+            searchCached(cacheKey, all, query, effectiveK)
+        } else {
+            search(all, query, effectiveK)
+        }
+        val semantic = semanticToolNames.filter { it in byName }
 
-        // Nothing in the token vocabulary matched: the bounded safe set is still a usable subset,
-        // and tool_search (in CORE_TOOLS) lets the model discover anything else by name.
-        if (scored.isEmpty()) {
+        // Nothing in EITHER vocabulary matched: the bounded safe set is still a usable subset, and
+        // tool_search (in CORE_TOOLS) lets the model discover anything else by name.
+        if (scored.isEmpty() && semantic.isEmpty()) {
             return Selection(safeFallback(all, core, explicit, recent), matched = 0, degraded = true)
         }
 
@@ -124,6 +131,7 @@ object ToolRetriever {
         chosen += explicit
         chosen += recent
         chosen += scored
+        chosen += semantic
 
         if (chosen.size < MIN_SAFE_SET) {
             return Selection(safeFallback(all, core, explicit, recent), matched = scored.size, degraded = true)
@@ -187,35 +195,86 @@ object ToolRetriever {
     fun search(all: List<LlmTool>, query: String, limit: Int): List<String> {
         val queryTokens = tokenize(query).distinct()
         if (queryTokens.isEmpty() || all.isEmpty()) return emptyList()
+        return scoreIndex(buildIndex(all), queryTokens, limit)
+    }
 
+    /** Pre-tokenised catalog used to score different queries without re-tokenising all tools. */
+    private class CatalogIndex(
+        val names: List<String>,
+        val tfList: List<Map<String, Int>>,
+        val lengths: List<Int>,
+        val df: Map<String, Int>,
+        val avgLength: Double,
+    )
+
+    private val indexCache = java.util.concurrent.ConcurrentHashMap<String, CatalogIndex>()
+
+    /**
+     * Same as [search], but reuses the cached token index for an identical catalog signature
+     * ([cacheKey] must change when the catalog content changes: language, tool set/descriptions).
+     * Saves re-tokenising 546 descriptions on every turn while keeping the result identical.
+     */
+    fun searchCached(cacheKey: String, all: List<LlmTool>, query: String, limit: Int): List<String> {
+        val queryTokens = tokenize(query).distinct()
+        if (queryTokens.isEmpty() || all.isEmpty()) return emptyList()
+        val index = indexCache[cacheKey] ?: buildIndex(all).also {
+            if (indexCache.size > MAX_CACHED_INDEXES) indexCache.clear()
+            indexCache[cacheKey] = it
+        }
+        return scoreIndex(index, queryTokens, limit)
+    }
+
+    /** Stable signature of a catalog for the index cache (names, descriptions, parameter count). */
+    fun cacheKey(language: String, all: List<LlmTool>): String {
+        var hash = 1
+        for (tool in all) {
+            hash = 31 * hash + tool.name.hashCode()
+            hash = 31 * hash + tool.description.hashCode()
+        }
+        return "$language:${all.size}:$hash"
+    }
+
+    private fun buildIndex(all: List<LlmTool>): CatalogIndex {
         val docs = all.map { docTokens(it) }
         val df = HashMap<String, Int>()
         for (doc in docs) {
             for (term in doc.toHashSet()) df.merge(term, 1) { a, b -> a + b }
         }
-        val total = docs.size.toDouble()
+        val tfList = docs.map { doc ->
+            HashMap<String, Int>().also { tf -> for (term in doc) tf.merge(term, 1) { a, b -> a + b } }
+        }
         val lengths = docs.map { it.size }
-        val avgLength = lengths.average().coerceAtLeast(1.0)
+        return CatalogIndex(
+            names = all.map { it.name },
+            tfList = tfList,
+            lengths = lengths,
+            df = df,
+            avgLength = lengths.average().coerceAtLeast(1.0)
+        )
+    }
 
-        val scored = ArrayList<Pair<String, Double>>(all.size)
-        for (i in all.indices) {
-            val tf = HashMap<String, Int>()
-            for (term in docs[i]) tf.merge(term, 1) { a, b -> a + b }
-            val docLength = lengths[i].coerceAtLeast(1)
+    private fun scoreIndex(index: CatalogIndex, queryTokens: List<String>, limit: Int): List<String> {
+        val total = index.names.size.toDouble()
+        val scored = ArrayList<Pair<String, Double>>(index.names.size)
+        for (i in index.names.indices) {
+            val tf = index.tfList[i]
+            val docLength = index.lengths[i].coerceAtLeast(1)
             var score = 0.0
             for (term in queryTokens) {
                 val freq = tf[term] ?: continue
-                val docFreq = df[term] ?: continue
+                val docFreq = index.df[term] ?: continue
                 val idf = ln(1.0 + (total - docFreq + 0.5) / (docFreq + 0.5))
                 val norm = freq * (TextRetriever.BM25_K1 + 1) /
                     (freq + TextRetriever.BM25_K1 *
-                        (1 - TextRetriever.BM25_B + TextRetriever.BM25_B * docLength / avgLength))
+                        (1 - TextRetriever.BM25_B + TextRetriever.BM25_B * docLength / index.avgLength))
                 score += idf * norm
             }
-            if (score > 0.0) scored += all[i].name to score
+            if (score > 0.0) scored += index.names[i] to score
         }
         return scored.sortedByDescending { it.second }.take(limit).map { it.first }
     }
+
+    private const val MAX_CACHED_INDEXES = 8
 
     /** Weighted token bag of one tool: name (heavily weighted), group and description. */
     private fun docTokens(tool: LlmTool): List<String> {

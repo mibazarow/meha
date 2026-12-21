@@ -201,7 +201,15 @@ class RuleEngineImpl @Inject constructor(
         try {
             // Lazy so that merely constructing the trigger manager at app start does not build the
             // whole agent/tool graph; the orchestrator is resolved only when a rule actually runs.
-            val outcome = orchestrator.get().run(chatId, prompt, priority = AgentRunPriority.BACKGROUND)
+            // Automation runs are triggered by external events (SMS, notifications, pages): a
+            // prompt-injected event must not be able to send/call/delete unattended, so dangerous
+            // catalog tools are refused inside such runs.
+            val outcome = orchestrator.get().run(
+                chatId,
+                prompt,
+                priority = AgentRunPriority.BACKGROUND,
+                allowDangerousTools = false
+            )
             // Classify THIS run by its OWN chat's status, never by the deprecated viewed-chat
             // shortcut (which follows the last INTERACTIVE chat and would misreport a background
             // automation run's success/failure).

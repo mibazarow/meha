@@ -27,6 +27,12 @@ object InboundIntents {
     const val EXTRA_NEW_CHAT = "com.andharness.ru.extra.NEW_CHAT"
 
     /**
+     * Open the pinned voice chat AND start dictation immediately (system assistant gesture, voice
+     * Quick Settings tile). The chat is found or created by MainActivity.
+     */
+    const val EXTRA_VOICE_CHAT = "com.andharness.ru.extra.VOICE_CHAT"
+
+    /**
      * One-shot identity of an inbound event. `MainActivity` remembers the last handled key in
      * instance state, so a configuration change (rotation) or a process-death restore re-reads the
      * same launch Intent without creating a second chat.
@@ -59,6 +65,12 @@ object InboundIntents {
         base(context)
             .putExtra(EXTRA_OPEN_CHAT_ID, chatId)
             .putExtra(EXTRA_INBOUND_KEY, "open:$chatId:${System.nanoTime()}")
+
+    /** Opens the pinned «Голосовой режим» chat and starts listening right away. */
+    fun voiceChat(context: Context): Intent =
+        base(context)
+            .putExtra(EXTRA_VOICE_CHAT, true)
+            .putExtra(EXTRA_INBOUND_KEY, "voice:${System.nanoTime()}")
 
     private fun base(context: Context): Intent =
         Intent(context, MainActivity::class.java)

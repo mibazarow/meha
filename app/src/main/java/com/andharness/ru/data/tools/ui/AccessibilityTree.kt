@@ -43,8 +43,9 @@ object AccessibilityTree {
         val text = node.text?.toString()?.takeIf { it.isNotBlank() }
         val description = node.contentDescription?.toString()?.takeIf { it.isNotBlank() }
         val id = node.viewIdResourceName
-        if (text != null || description != null || node.isClickable || node.isEditable || id != null) {
-            val bounds = Rect().also { node.getBoundsInScreen(it) }
+        val bounds = Rect().also { node.getBoundsInScreen(it) }
+        val visible = node.isVisibleToUser && !bounds.isEmpty
+        if (visible && (text != null || description != null || node.isClickable || node.isEditable || id != null)) {
             out += ScreenElement(
                 depth = depth,
                 text = text,
@@ -58,6 +59,10 @@ object AccessibilityTree {
                 top = bounds.top,
                 right = bounds.right,
                 bottom = bounds.bottom,
+                enabled = node.isEnabled,
+                checked = node.isChecked,
+                selected = node.isSelected,
+                focused = node.isFocused,
             )
         }
         for (i in 0 until node.childCount) walk(node.getChild(i), depth + 1, maxNodes, out)
@@ -106,6 +111,7 @@ object AccessibilityTree {
         for (i in 0 until node.childCount) {
             toUiNodeInternal(node.getChild(i), depth + 1, maxDepth, budget)?.let { children += it }
         }
+        val visible = node.isVisibleToUser && !bounds.isEmpty
         return UiNode(
             text = node.text?.toString()?.takeIf { it.isNotBlank() },
             contentDescription = node.contentDescription?.toString()?.takeIf { it.isNotBlank() },
@@ -115,6 +121,11 @@ object AccessibilityTree {
             clickable = node.isClickable,
             editable = node.isEditable,
             scrollable = node.isScrollable,
+            visibleToUser = visible,
+            enabled = node.isEnabled,
+            checked = node.isChecked,
+            selected = node.isSelected,
+            focused = node.isFocused,
             children = children,
             ref = node,
         )
@@ -157,9 +168,19 @@ object AccessibilityTree {
             if (element.clickable) sb.append(" [click]")
             if (element.editable) sb.append(" [edit]")
             if (element.scrollable) sb.append(" [scroll]")
+            if (!element.enabled) sb.append(" [disabled]")
+            if (element.checked) sb.append(" [checked]")
+            if (element.selected) sb.append(" [selected]")
+            if (element.focused) sb.append(" [focused]")
             sb.append(" @").append(element.left).append(',').append(element.top)
                 .append('-').append(element.right).append(',').append(element.bottom)
             sb.appendLine()
+        }
+        if (elements.size >= MAX_NODES) {
+            sb.appendLine(
+                "[дерево усечено: показаны первые ${elements.size} узлов — используй ui_find " +
+                    "или screen_understand, чтобы найти нужный элемент]"
+            )
         }
         return sb.toString().trim()
     }

@@ -19,17 +19,23 @@ internal object AppsTools {
         ),
         Tool(
             name = "app_launch",
-            description = "Запустить приложение по имени пакета (package).",
+            description = "Запустить приложение по имени пакета (package) или по названию (name), " +
+                "как его видит пользователь («Ютуб», «Telegram»). При неоднозначном названии возвращает " +
+                "список подходящих пакетов и ничего не запускает — уточни name или передай package.",
             dangerous = true,
             parameters = buildJsonObject {
                 put("type", "object")
                 putJsonObject("properties") {
                     putJsonObject("package") {
                         put("type", "string")
-                        put("description", "Имя пакета запускаемого приложения")
+                        put("description", "Имя пакета запускаемого приложения (например com.android.chrome)")
+                    }
+                    putJsonObject("name") {
+                        put("type", "string")
+                        put("description", "Название приложения, видимое пользователю (если package неизвестен)")
                     }
                 }
-                putJsonArray("required") { add(JsonPrimitive("package")) }
+                putJsonArray("required") { }
             },
         ),
         Tool(

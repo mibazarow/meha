@@ -11,4 +11,6 @@ data class ToolStep(
     val id: Long,
     val tool: String,
     val state: ToolActivityState,
+    /** True when the tool is marked dangerous in the catalog (shown with a warning mark). */
+    val dangerous: Boolean = false,
 )

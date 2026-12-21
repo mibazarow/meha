@@ -11,6 +11,7 @@ import android.os.Process
 import android.provider.Settings
 import android.view.autofill.AutofillManager
 import dagger.hilt.android.qualifiers.ApplicationContext
+import com.andharness.ru.data.shizuku.ShizukuBridge
 import com.andharness.ru.data.update.AndroidInstallLauncher
 import com.andharness.ru.domain.permission.DevicePermission
 import com.andharness.ru.domain.permission.PermissionManager
@@ -44,6 +45,7 @@ class PermissionManagerImpl @Inject constructor(
             // REQUEST_INSTALL_PACKAGES alone is not enough.
             // https://developer.android.com/reference/android/content/pm/PackageManager#canRequestPackageInstalls()
             SpecialAccess.INSTALL_UNKNOWN_APPS -> AndroidInstallLauncher.canRequestPackageInstalls(context)
+            SpecialAccess.SHIZUKU -> ShizukuBridge.isGranted()
             else -> try {
                 ContextCompat.checkSelfPermission(context, permission) == PackageManager.PERMISSION_GRANTED
             } catch (e: SecurityException) {

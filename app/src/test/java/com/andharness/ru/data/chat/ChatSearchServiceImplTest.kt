@@ -158,6 +158,7 @@ class ChatSearchServiceImplTest {
     ) : MessageDao {
         override suspend fun insert(entity: MessageEntity): Long = TODO()
         override fun observeByChatId(chatId: Long): Flow<List<MessageEntity>> = TODO()
+        override suspend fun recentByChatId(chatId: Long, limit: Int): List<MessageEntity> = TODO()
         override fun observeLatestPerChat(): Flow<List<MessageEntity>> = TODO()
         override suspend fun deleteByChatId(chatId: Long) = TODO()
         override suspend fun setStreaming(messageId: Long, isStreaming: Boolean) = TODO()

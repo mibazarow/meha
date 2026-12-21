@@ -34,6 +34,9 @@ class ChatRepositoryImpl @Inject constructor(
     override fun observeLastMessages(): Flow<List<MessageEntity>> =
         messageDao.observeLatestPerChat()
 
+    override suspend fun recentMessages(chatId: Long, limit: Int): List<MessageEntity> =
+        if (limit <= 0) emptyList() else messageDao.recentByChatId(chatId, limit).asReversed()
+
     override suspend fun createChat(title: String): Long {
         val now = System.currentTimeMillis()
         return chatDao.insert(

@@ -21,6 +21,10 @@ data class ScreenElement(
     val top: Int,
     val right: Int,
     val bottom: Int,
+    val enabled: Boolean = true,
+    val checked: Boolean = false,
+    val selected: Boolean = false,
+    val focused: Boolean = false,
 ) {
     /** Display label: visible text, else content description, else the class name fallback. */
     val label: String

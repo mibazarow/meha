@@ -516,4 +516,9 @@
     <string name="license_footer">By continuing, you confirm that you act at your own risk.</string>
     <string name="license_accept">Accept and continue</string>
     <string name="license_decline">Decline and exit</string>
+    <string name="tile_voice_label">Meha: voice</string>
+    <string name="voice_rate_chip">%1$.2f×</string>
+    <string name="voice_continuous_chip">Dialogue</string>
+    <string name="voice_actions_chip">Actions</string>
+    <string name="widget_voice">Voice</string>
 </resources>

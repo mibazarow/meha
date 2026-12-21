@@ -165,11 +165,14 @@ internal object UiAutomationTools {
         ),
         Tool(
             name = "ui_type",
-            description = "Ввести текст в поле: по selector (text/desc/id) или в текущее поле в фокусе.",
+            description = "Ввести текст в поле: по selector (text/desc/id) или в текущее поле в фокусе. " +
+                "Само фокусирует поле и при необходимости вставляет через буфер; submit (search/send/done/go/next/enter) " +
+                "нажимает IME-действие отправки после ввода.",
             parameters = buildJsonObject {
                 put("type", "object")
                 putJsonObject("properties") {
                     putJsonObject("text") { put("type", "string"); put("description", "Текст для ввода") }
+                    putJsonObject("submit") { put("type", "string"); put("description", "Необязательно: IME-действие после ввода — search, send, done, go, next или enter") }
                     putJsonObject("selectorText") { put("type", "string"); put("description", "Текст поля-цели (опционально)") }
                     putJsonObject("textContains") { put("type", "string"); put("description", "Подстрока текста поля (опционально)") }
                     putJsonObject("id") { put("type", "string"); put("description", "view id поля (опционально)") }

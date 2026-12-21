@@ -10,6 +10,7 @@ import com.andharness.ru.data.tools.sim.SimToolsHandler
 import com.andharness.ru.data.tools.system.DeviceExtraToolsHandler
 import com.andharness.ru.data.tools.system.PowerToolsHandler
 import com.andharness.ru.data.tools.system.SystemControlToolsHandler
+import com.andharness.ru.data.tools.system.ShizukuToolsHandler
 import com.andharness.ru.data.tools.system.SystemToolsHandler
 import com.andharness.ru.data.tools.usb.UsbToolsHandler
 import com.andharness.ru.data.tools.vpn.VpnToolsHandler
@@ -27,6 +28,7 @@ internal fun filesSystemToolHandlers(
         + ArchiveToolsHandler(context).handlers()
         + NetworkToolsHandler(context, okHttpClient).handlers()
         + SystemToolsHandler(context).handlers()
+        + ShizukuToolsHandler().handlers()
         + SystemControlToolsHandler(context).handlers()
         + DeviceExtraToolsHandler(context).handlers()
         + PowerToolsHandler(context).handlers()

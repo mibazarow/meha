@@ -25,9 +25,10 @@ object RunLifecyclePolicy {
 
     /**
      * No-progress budget for one turn. Every bounded phase of a turn is shorter than this: one tool
-     * call is capped at 4 min, the permission gate at 1 min, and one LLM completion only reports
-     * "no progress" after the full streaming budget of `LlmTimeouts.IDLE_PROGRESS_TIMEOUT_SEC`
-     * (1024 s ≈ 17 min). This budget is therefore set
+     * call is capped at 4–10 min (`ToolTimeouts`), waiting for a permission answer counts as a
+     * checkpoint (the gate no longer auto-cancels after a minute), and one LLM completion only
+     * reports "no progress" after the full streaming budget of
+     * `LlmTimeouts.IDLE_PROGRESS_TIMEOUT_SEC` (1024 s ≈ 17 min). This budget is therefore set
      * to 18 min (1 080 000 ms) — STRICTLY above the largest LLM silence/data budget — so the run
      * watchdog can only fire once the LLM layer itself would already have given up. A turn that
      * produces no progress marker at all for this long is genuinely hung, not merely slow.

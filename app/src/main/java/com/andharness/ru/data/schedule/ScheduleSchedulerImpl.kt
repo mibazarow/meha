@@ -1,6 +1,10 @@
 package com.andharness.ru.data.schedule
 
+import android.app.AlarmManager
+import android.app.PendingIntent
 import android.content.Context
+import android.content.Intent
+import android.os.Build
 import androidx.work.ExistingWorkPolicy
 import androidx.work.OneTimeWorkRequestBuilder
 import androidx.work.WorkManager
@@ -30,6 +34,7 @@ class ScheduleSchedulerImpl @Inject constructor(
 ) : ScheduleScheduler {
 
     private val workManager: WorkManager get() = WorkManager.getInstance(context)
+    private val alarmManager: AlarmManager? get() = context.getSystemService(AlarmManager::class.java)
 
     override fun schedule(task: ScheduledTask) {
         if (!task.enabled) {
@@ -53,6 +58,58 @@ class ScheduleSchedulerImpl @Inject constructor(
             .addTag(tag(task.id))
             .build()
         workManager.enqueueUniqueWork(uniqueName(task.id), ExistingWorkPolicy.REPLACE, request)
+        armExactAlarm(task.id, slot, now + delay)
+    }
+
+    /**
+     * Exact delivery side-car: WorkManager is inexact by design, so when the system allows exact
+     * alarms (SCHEDULE_EXACT_ALARM / USE_EXACT_ALARM) the same occurrence is ALSO armed with
+     * AlarmManager.setExactAndAllowWhileIdle. At fire time [ExactScheduleReceiver] enqueues the very
+     * same unique ScheduleWorker immediately; the worker's atomic OccurrenceGuard claim makes the
+     * two deliveries idempotent. Without exact-alarm access the exact step is skipped silently and
+     * the WorkManager path remains the honest (slightly delayed) fallback.
+     */
+    private fun armExactAlarm(taskId: Long, slotMs: Long, triggerAtMs: Long) {
+        val am = alarmManager ?: return
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !am.canScheduleExactAlarms()) return
+        val pi = exactPendingIntent(taskId, slotMs) ?: return
+        try {
+            am.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAtMs, pi)
+        } catch (e: SecurityException) {
+            // Exact-alarm access revoked between the check and the call: WorkManager still fires.
+        } catch (e: Exception) {
+            // Any OEM-specific refusal must never break scheduling: WorkManager is still armed.
+        }
+    }
+
+    private fun cancelExactAlarm(taskId: Long) {
+        val am = alarmManager ?: return
+        val intent = Intent(context, ExactScheduleReceiver::class.java).setAction(ExactScheduleReceiver.ACTION_FIRE)
+        val existing = PendingIntent.getBroadcast(
+            context,
+            taskId.toInt(),
+            intent,
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (existing != null) {
+            runCatching { am.cancel(existing) }
+            existing.cancel()
+        }
+    }
+
+    private fun exactPendingIntent(taskId: Long, slotMs: Long): PendingIntent? = try {
+        val intent = Intent(context, ExactScheduleReceiver::class.java)
+            .setAction(ExactScheduleReceiver.ACTION_FIRE)
+            .putExtra(ExactScheduleReceiver.EXTRA_TASK_ID, taskId)
+            .putExtra(ExactScheduleReceiver.EXTRA_SLOT_MS, slotMs)
+        PendingIntent.getBroadcast(
+            context,
+            taskId.toInt(),
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    } catch (e: Exception) {
+        null
     }
 
     /**
@@ -65,6 +122,7 @@ class ScheduleSchedulerImpl @Inject constructor(
             cancel(task.id)
             return
         }
+        cancelExactAlarm(task.id)
         val request = OneTimeWorkRequestBuilder<ScheduleWorker>()
             .setInputData(
                 workDataOf(
@@ -79,12 +137,13 @@ class ScheduleSchedulerImpl @Inject constructor(
 
     override fun cancel(taskId: Long) {
         workManager.cancelUniqueWork(uniqueName(taskId))
+        cancelExactAlarm(taskId)
     }
 
     override fun rescheduleAll(tasks: List<ScheduledTask>) {
         tasks.forEach { schedule(it) }
     }
 
-    private fun uniqueName(taskId: Long) = "andharness_schedule_$taskId"
-    private fun tag(taskId: Long) = "andharness_schedule_tag_$taskId"
+    private fun uniqueName(taskId: Long) = ScheduleScheduler.uniqueName(taskId)
+    private fun tag(taskId: Long) = ScheduleScheduler.tag(taskId)
 }

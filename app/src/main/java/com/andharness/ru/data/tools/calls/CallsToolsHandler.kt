@@ -9,6 +9,7 @@ import android.provider.CallLog
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.telecom.PhoneAccountHandle
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import android.os.Handler
@@ -138,16 +139,50 @@ class CallsToolsHandler(
      * reports success without a real placement attempt.
      * https://developer.android.com/guide/components/intents-actions#Make_a_phone_call
      */
-    private fun placeCall(plan: CallStartPlan.Place): ToolResult {
+    /**
+     * Resolves the call-capable [PhoneAccountHandle] for a 1-based SIM slot, or an honest error.
+     * The account list needs READ_PHONE_STATE on some builds; when it is unavailable we refuse the
+     * slot-selected call instead of silently dialing from the wrong SIM.
+     */
+    private fun resolveSimAccount(slot: Int): Pair<PhoneAccountHandle?, String?> {
+        val telecom = context.getSystemService(TelecomManager::class.java)
+            ?: return null to "Телефонная служба недоступна — выбор SIM невозможен. Убери sim_slot."
+        val accounts = try {
+            telecom.callCapablePhoneAccounts
+        } catch (e: SecurityException) {
+            return null to "Нет доступа к списку SIM (нужно разрешение READ_PHONE_STATE) — " +
+                "убери sim_slot, чтобы позвонить через SIM по умолчанию, или выдай разрешение."
+        } catch (e: Exception) {
+            return null to "Не удалось получить список SIM: ${e.message}. Убери sim_slot или попробуй позже."
+        }
+        if (slot !in 1..accounts.size) {
+            return null to "SIM-слот $slot не найден: доступно слотов ${accounts.size}. " +
+                "Укажи sim_slot от 1 до ${accounts.size} или убери его."
+        }
+        return accounts[slot - 1] to null
+    }
+
+    private fun placeCall(plan: CallStartPlan.Place, simSlot: Int? = null): ToolResult {
         // The documented tel: URI form for an outgoing call.
         val uri = Uri.parse("tel:${plan.number}")
         val telecom = context.getSystemService(TelecomManager::class.java)
+        if (simSlot != null && telecom == null) {
+            return ToolResult(false, "Телефонная служба недоступна — выбор SIM невозможен. Убери sim_slot.")
+        }
         if (telecom != null) {
             try {
-                telecom.placeCall(uri, Bundle())
+                val extras = Bundle()
+                if (simSlot != null) {
+                    val (handle, error) = resolveSimAccount(simSlot)
+                    if (handle == null) return ToolResult(false, error ?: "SIM-слот $simSlot недоступен.")
+                    @Suppress("DEPRECATION")
+                    extras.putParcelable(TelecomManager.EXTRA_PHONE_ACCOUNT_HANDLE, handle)
+                }
+                telecom.placeCall(uri, extras)
                 return ToolResult(
                     true,
-                    CallStartPlanner.successMessage(plan.number, CallApi.TELECOM_PLACE_CALL, plan.emergency),
+                    CallStartPlanner.successMessage(plan.number, CallApi.TELECOM_PLACE_CALL, plan.emergency) +
+                        (if (simSlot != null) " SIM-слот: $simSlot." else ""),
                 )
             } catch (e: SecurityException) {
                 // Permission is checked up front, but Telecom can still refuse (e.g. an ongoing
@@ -304,7 +339,7 @@ class CallsToolsHandler(
                     CallStartPlan.BlankNumber -> ToolResult(false, "Укажите phone.")
                     CallStartPlan.NeedsPermission ->
                         ToolResult(false, "${Tool.PERMISSION_REQUIRED}:${Manifest.permission.CALL_PHONE}")
-                    is CallStartPlan.Place -> placeCall(plan)
+                    is CallStartPlan.Place -> placeCall(plan, arguments["sim_slot"]?.let { (it as? JsonPrimitive)?.content?.trim()?.toIntOrNull() })
                 }
             }
         },

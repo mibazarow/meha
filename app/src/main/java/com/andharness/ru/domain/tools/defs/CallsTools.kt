@@ -38,7 +38,8 @@ internal object CallsTools {
         ),
         Tool(
             name = "call_start",
-            description = "Совершить голосовой вызов на указанный номер.",
+            description = "Совершить голосовой вызов на указанный номер. На двухсимочном телефоне " +
+                "можно выбрать SIM через sim_slot (1 или 2); без него звонок идёт через SIM по умолчанию.",
             dangerous = true,
             needsPermission = "android.permission.CALL_PHONE",
             parameters = buildJsonObject {
@@ -47,6 +48,10 @@ internal object CallsTools {
                     putJsonObject("phone") {
                         put("type", "string")
                         put("description", "Номер телефона вызова")
+                    }
+                    putJsonObject("sim_slot") {
+                        put("type", "string")
+                        put("description", "Необязательно: номер SIM-слота для звонка (1 или 2). Без него — SIM по умолчанию.")
                     }
                 }
                 putJsonArray("required") { add(JsonPrimitive("phone")) }

@@ -254,6 +254,7 @@ notification_list
 notification_open
 notification_dismiss
 notification_reply
+notification_action
 notification_clear_all
 notification_channels_list
 notification_channels_create
@@ -388,6 +389,7 @@ alarm_exact_list
 alarm_exact_cancel
 automation_rule_create
 automation_rule_list
+automation_rule_test
 automation_rule_toggle
 automation_rule_delete
 events_recent
@@ -544,3 +546,5 @@ video_rotate
 video_extract_audio
 video_subtitles
 video_convert
+shizuku_status
+shizuku_shell

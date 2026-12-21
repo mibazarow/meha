@@ -15,4 +15,11 @@ interface ToolRegistry {
     fun definitions(language: String): List<LlmTool> = definitions()
 
     suspend fun execute(name: String, argumentsJson: String): ToolResult
+
+    /**
+     * Names of catalog tools marked `dangerous = true` in their definition (calls, sends, deletes,
+     * installs, …). Used by the orchestrator to apply the restricted policy of event-triggered /
+     * background automation runs. Defaults to an empty set for simple fakes.
+     */
+    fun dangerousTools(): Set<String> = emptySet()
 }

@@ -73,9 +73,18 @@ fun AppNavHost(
         if (link.nonce == handledDeepLinkNonce) return@LaunchedEffect
         handledDeepLinkNonce = link.nonce
         deepLinkHighlight = link
-        navController.navigate(DeepLinkRouting.route(link.chatId)) {
-            launchSingleTop = true
-            popUpTo(navController.graph.id) { inclusive = true }
+        val targetRoute = DeepLinkRouting.route(link.chatId)
+        // Already on that exact chat: do NOT re-navigate. `popUpTo(graph, inclusive)` tears the
+        // current chat screen down and recreates it, which would dispose the voice panel and kill
+        // an auto-started dictation session (assistant gesture while already in the voice chat).
+        // The current destination's route is the pattern `chat/{chatId}`, so compare the argument.
+        val currentChatId = navController.currentBackStackEntry?.arguments?.getLong("chatId")
+        val alreadyOnTargetChat = currentChatId != null && currentChatId == link.chatId
+        if (!alreadyOnTargetChat) {
+            navController.navigate(targetRoute) {
+                launchSingleTop = true
+                popUpTo(navController.graph.id) { inclusive = true }
+            }
         }
         // Ask the host to drop the value; a later tap carries a fresh nonce and navigates again.
         onDeepLinkHandled()

@@ -106,13 +106,59 @@ class AutomationToolsHandler(
                     } else {
                         ToolResult(true, rules.joinToString("\n") { r ->
                             val last = r.lastRunAt?.let { " | последний запуск: $it" }.orEmpty()
+                            // Live health: for an ENABLED rule surface its runtime requirement right
+                            // in the list (missing permission/access, process-alive-only trigger,
+                            // inexact timing) so the user can tell why a rule is silent.
+                            val warning = if (r.enabled) {
+                                availabilityWarning(r.triggerType)?.let { " | ЗДОРОВЬЕ: $it" }.orEmpty()
+                            } else {
+                                ""
+                            }
+                            val actionNote = if (r.actionType == AutomationSpec.ACTION_AGENT_TASK ||
+                                r.actionType == AutomationSpec.ACTION_START_CHAT
+                            ) {
+                                " | агент в фоне: опасные инструменты запрещены"
+                            } else {
+                                ""
+                            }
                             "#${r.id} | ${if (r.enabled) "вкл" else "выкл"} | ${
                                 AutomationSpec.describeTrigger(r.triggerType, r.triggerConfig)
-                            } → ${AutomationSpec.describeAction(r.actionType, r.actionConfig)}$last"
+                            } → ${AutomationSpec.describeAction(r.actionType, r.actionConfig)}$last$actionNote$warning"
                         })
                     }
                 } catch (e: Exception) {
                     ToolResult(false, "Ошибка: ${e.message}")
+                }
+            }
+        },
+        object : ToolHandler {
+            override val name = "automation_rule_test"
+            override suspend fun execute(arguments: JsonObject): ToolResult = withContext(Dispatchers.IO) {
+                try {
+                    val id = arguments.str("id")?.trim()?.toLongOrNull()
+                    val rules = if (id != null) {
+                        val one = repository.getById(id)
+                            ?: return@withContext ToolResult(false, "Правило #$id не найдено (см. automation_rule_list).")
+                        listOf(one)
+                    } else {
+                        repository.getAll().filter { it.enabled }
+                    }
+                    if (rules.isEmpty()) {
+                        return@withContext ToolResult(true, "Проверять нечего: правил автоматизации нет.")
+                    }
+                    ToolResult(true, rules.joinToString("\n") { r ->
+                        val problems = listOfNotNull(
+                            AutomationSpec.validateTrigger(r.triggerType, r.triggerConfig),
+                            AutomationSpec.validateAction(r.actionType, r.actionConfig),
+                            healthSensorError(r.triggerType),
+                            availabilityWarning(r.triggerType)
+                        )
+                        val verdict = if (problems.isEmpty()) "готово: конфигурация валидна, требований нет"
+                        else "замечания: " + problems.joinToString("; ")
+                        "#${r.id} «${r.name}» | ${if (r.enabled) "вкл" else "выкл"} | $verdict"
+                    })
+                } catch (e: Exception) {
+                    ToolResult(false, "Ошибка проверки правила: ${e.message}")
                 }
             }
         },

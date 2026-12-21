@@ -55,8 +55,8 @@ object UiSelectorResolver {
      * caller may then fall back to tapping the matched node's own bounds.
      */
     fun bestClickable(match: UiMatch): UiNode? {
-        if (match.node.clickable) return match.node
-        return match.ancestors.asReversed().firstOrNull { it.clickable }
+        if (match.node.clickable && match.node.visibleToUser) return match.node
+        return match.ancestors.asReversed().firstOrNull { it.clickable && it.visibleToUser }
     }
 
     private fun walk(
@@ -65,8 +65,10 @@ object UiSelectorResolver {
         ancestors: List<UiNode>,
         out: MutableList<UiMatch>,
     ) {
-        score(selector, node)?.let { scored ->
-            out += UiMatch(node = node, score = scored.score, reasons = scored.reasons, ancestors = ancestors)
+        if (node.visibleToUser) {
+            score(selector, node)?.let { scored ->
+                out += UiMatch(node = node, score = scored.score, reasons = scored.reasons, ancestors = ancestors)
+            }
         }
         val nextAncestors = ancestors + node
         for (child in node.children) walk(selector, child, nextAncestors, out)

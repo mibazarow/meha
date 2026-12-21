@@ -59,5 +59,6 @@ object DefaultTools {
         CommunicationsTools.defs() +
         DeviceSearchTools.defs() +
         MediaActionTools.defs() +
-        AudioVideoEditTools.defs()
+        AudioVideoEditTools.defs() +
+        ShizukuTools.defs()
 }

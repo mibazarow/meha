@@ -18,14 +18,14 @@ internal object ToolOutputLimiter {
     /** Maximum characters of one tool result sent back to the model. */
     const val MAX_CHARS: Int = 16_000
 
-    fun limit(output: String): String {
+    fun limit(output: String, savedPath: String? = null): String {
         if (output.length <= MAX_CHARS) return output
         val (code, body) = ToolResultEnvelope.splitExit(output)
-        val bounded = truncate(body)
+        val bounded = truncate(body, savedPath)
         return if (code == null) bounded else ToolResultEnvelope.envelope(code, bounded)
     }
 
-    private fun truncate(text: String): String {
+    private fun truncate(text: String, savedPath: String?): String {
         if (text.length <= MAX_CHARS) return text
         // Cut on a line boundary, never inside a line and never inside a surrogate pair: a model that
         // sees half a line assumes the output simply ended there.
@@ -47,8 +47,16 @@ internal object ToolOutputLimiter {
             append(hiddenChars)
             append(" символов в ")
             append(hiddenLines)
-            append(" строках. Продолжение: повтори вызов с бо́льшим offset (для files_read — ")
-            append("смещение в байтах) или сузь запрос.]")
+            append(" строках. ")
+            if (savedPath != null) {
+                append("Полный вывод сохранён в файл: ")
+                append(savedPath)
+                append(" — читай нужные фрагменты через files_read (path, offset — в байтах, limit) ")
+                append("или files_grep.]")
+            } else {
+                append("Продолжение: повтори вызов с бо́льшим offset (для files_read — ")
+                append("смещение в байтах) или сузь запрос.]")
+            }
         }
     }
 

@@ -51,6 +51,13 @@ class TtsController(context: Context) {
 
     private var engine: TextToSpeech? = null
     private var ready = false
+
+    /** Speech-rate multiplier applied to every utterance (1.0 = normal). */
+    var speechRate: Float = 1.0f
+        set(value) {
+            field = value.coerceIn(0.5f, 2.0f)
+            applyRate()
+        }
     private var unavailable = false
     private var shutdownCalled = false
     private var pendingText: String? = null
@@ -101,6 +108,7 @@ class TtsController(context: Context) {
             Log.w(TAG, "Default locale is not supported for speech synthesis ($languageResult)")
         }
         tts.setOnUtteranceProgressListener(progressListener)
+        applyRate()
         ready = true
         val queued = pendingText
         pendingText = null
@@ -112,6 +120,11 @@ class TtsController(context: Context) {
      * previous reply). Returns false when no engine is available; returns true when the text was
      * accepted or queued for a still-initializing engine.
      */
+    private fun applyRate() {
+        val tts = engine ?: return
+        if (ready) runCatching { tts.setSpeechRate(speechRate) }
+    }
+
     fun speak(text: String): Boolean {
         val clean = text.trim()
         if (clean.isEmpty() || shutdownCalled || unavailable) return false
@@ -121,6 +134,7 @@ class TtsController(context: Context) {
             return true
         }
         val result = runCatching {
+            applyRate()
             tts.speak(clean, TextToSpeech.QUEUE_FLUSH, null, UTTERANCE_ID)
         }.getOrDefault(TextToSpeech.ERROR)
         if (result == TextToSpeech.ERROR) {

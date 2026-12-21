@@ -242,14 +242,16 @@ object EnToolStrings {
         "camera_record_stop" to "Stop the started video recording (camera_video_record without duration_ms) and verify that the file is saved and non-empty.",
         "audio_record" to "Record audio from the microphone for the specified time (in seconds) to the destination file. If destination is not set, the recording is saved to Music/Meha/ under an automatic name (audio_<time>.m4a); if a name without extension is given, .m4a is appended. The finished file is registered in the device gallery.",
         "call_log" to "List calls from the call log (type, number, date, duration). Pass limit to cap the number of records. Optional filters are combined with AND: number (by number, accounting for formatting), type (incoming, outgoing, missed, rejected) and days (the last N days). Without filters - the most recent records.",
-        "call_start" to "Place a voice call to the specified number.",
+        "call_start" to "Place a voice call to the specified number. On a dual-SIM phone, pick the SIM with sim_slot (1 or 2); without it the default SIM is used.",
         "ussd_request" to "Run a USSD/service code (for example *#06# or *100#) and return the network response. Honest fallback: on Android 11+ direct USSD in practice works only for the default dialer app, so on failure/timeout the tool does NOT invent a response and does NOT dial itself - it opens the dialer with the code pre-filled (ACTION_DIAL) so you press \"Call\" and read the network response, or dial the number manually. The CALL_PHONE permission is needed only for the direct attempt.",
         "blocked_number_ui" to "Open the system number-blocking screen. number - an optional number to add manually. Writing to the system blocked-numbers list is unavailable to an ordinary app.",
         "call_observe_status" to "Call state: whether a call is currently in progress (TelecomManager.isInCall) and whether there is a managed call (isInManagedCall, API 31+). The caller's number is not revealed.",
         "call_rules_list" to "Show the auto-handling rules for calls/SMS: whether handling is enabled (disabled by default), unknown-number blocking, the blocked and allowed number lists, SMS auto-reply and call-back reminder. Read-only.",
         "call_rules_set" to "Configure auto-handling of calls/SMS (opt-in, disabled by default). All parameters are optional: enabled (master switch), block_unknown (reject unknown numbers), blocked_numbers (comma-separated numbers), allow_numbers (whitelist - always allows through), auto_reply_sms (auto-reply by SMS to unknown numbers), auto_reply_text (reply text), auto_reply_when_busy (auto-reply when busy), call_back_reminder (reminder to call back a known contact). The rules are stored locally and apply only to Meha's own policy; the system blocked-numbers list is not changed, and short, service and emergency numbers are not affected by auto-reply.",
         "app_list" to "List installed apps (package | name). Limited to ~100 entries. Useful to find out the package before app_launch.",
-        "app_launch" to "Launch an app by package name (package).",
+        "app_launch" to "Launch an app by package name (package) or by its user-visible name (name), e.g. YouTube or Telegram. An ambiguous name returns the matching packages without launching anything - refine name or pass package.",
+        "shizuku_status" to "Show the honest status of the optional Shizuku bridge: whether the Shizuku service is running, whether Meha has been granted access and the Shizuku version. Read-only, requires no permission.",
+        "shizuku_shell" to "Run a shell command with ADB (shell) privileges through the optional Shizuku bridge (if Shizuku is installed and access is granted). Unlocks actions ordinary apps cannot perform: airplane mode, mobile data, hotspot, force-stop, granting permissions, writing secure/global settings. Returns the exit code, stdout and stderr. Without Shizuku it honestly explains what to install and start. Requires Shizuku access (requested by a dialog).",
         "app_uninstall" to "Request uninstall of an app by package name (package). Shows a system confirmation dialog.",
         "app_package_info" to "App info: version, install and update time, targetSdk, whether it is a system app, and the installer. If the app is not found or is hidden by package visibility restrictions - it honestly reports this. Stopping, clearing the cache of, or enabling/disabling another app without system privileges is not possible.",
         "app_is_installed" to "Check whether the app with the given package name (package) is installed. If installed - reports the name, version (versionName/versionCode) and whether it is enabled. If hidden by package visibility restrictions - it honestly reports this.",
@@ -299,7 +301,7 @@ object EnToolStrings {
         "ui_find" to "Find elements on the current screen WITHOUT dumping the whole tree: by text, contentDescription, resourceId and/or className. exact=false (default) - case-insensitive substring match, exact=true - full match. Returns index, text/description, class, click/edit flags and bounds - enough for ui_tap by coordinates. limit caps the number of results. Requires Meha's accessibility service to be enabled.",
         "ui_wait_for_text" to "Wait for text to appear on the current screen (bounded): polls the accessibility tree until a node with text/contentDescription appears or timeoutMs elapses. Returns the bounds of the found node and the elapsed time, or an honest \"did not appear\" after N ms. Requires Meha's accessibility service to be enabled.",
         "ui_scroll_until" to "Scroll the screen until the desired text appears. direction: down (default) or up. Bounded: at most maxSwipes swipes (default 8, maximum 30). Returns the bounds of the found node or an honest \"not found after N swipes\". Requires Meha's accessibility service to be enabled.",
-        "ui_type" to "Type text into a field: by selector (text/desc/id) or into the currently focused field.",
+        "ui_type" to "Type text into a field: by selector (text/desc/id) or into the currently focused field. Focuses the field itself and falls back to a clipboard paste when needed; submit (search/send/done/go/next/enter) presses the IME action after typing.",
         "key_event" to "Global system key: back, home, recents, notifications, quick_settings, lock (screen lock, Android 9+/API 28+) and screenshot (screenshot via accessibility, Android 14+/API 34+; on older APIs the request is honestly rejected). Requires Meha's accessibility service to be enabled.",
         "ui_copy" to "Copy the current selection to the clipboard (ACTION_COPY). Works with the focused node: first FOCUS_INPUT, then FOCUS_ACCESSIBILITY. If there is no selection or the node does not support copying (performAction returned false) - an honest error. Requires Meha's accessibility service to be enabled.",
         "ui_paste" to "Paste text from the system clipboard into the focused node (ACTION_PASTE). An honest error if the field is not focused or does not support pasting. Requires Meha's accessibility service to be enabled.",
@@ -317,6 +319,7 @@ object EnToolStrings {
         "notification_open" to "Open a notification (go into the app) by key from notification_list.",
         "notification_dismiss" to "Dismiss (remove) a notification by key from notification_list.",
         "notification_reply" to "Reply to a notification (if there is a quick-reply field) by key from notification_list.",
+        "notification_action" to "Tap an action button of a notification (for example Mark as read, Delete, Accept) by key from notification_list. Pass index — the action number starting at 1 (notification_extras lists them) or title — a substring of the button title. Use notification_reply for a text reply. Requires notification access to be enabled.",
         "notification_clear_all" to "Dismiss (close) all active notifications. Requires notification access to be enabled. Honestly reports how many notifications could not be dismissed (for example, ongoing/non-dismissible ones).",
         "notification_channels_list" to "List an app's notification channels and their importance.",
         "notification_channels_create" to "Create or update an app's notification channel. The importance of an already-created channel cannot be raised if the user lowered it themselves - the tool will honestly report this.",
@@ -460,6 +463,7 @@ object EnToolStrings {
         "alarm_exact_cancel" to "Cancel and delete a saved exact alarm by id (see alarm_exact_list).",
         "automation_rule_create" to "Create an automation rule \"when a trigger OCCURS → perform an action\". trigger_type: time (trigger_config = \"HH:MM\", fires inexactly via WorkManager), charging, battery_low, screen_on, screen_off (work only while the app process is alive), boot (after a reboot), wifi_connected, network (when a network appears), app_opened (trigger_config = package name, requires enabled accessibility access), notification (trigger_config = package name or text substring, requires notification access), sms (trigger_config = \"from=substring of the sender; text_contains=text substring\" — both filters are optional and case-insensitive; without them it fires on any incoming SMS; requires RECEIVE_SMS access). Deep triggers: calendar_event (trigger_config = \"title_contains=…; minutes_before=5\", checks the calendar about every 15 min via WorkManager, requires READ_CALENDAR), ble_presence (trigger_config = \"address=MAC\" or \"name_contains=…\", optionally \"; rssi_threshold=-70 (from -100 to 0 dBm); timeout_sec=15\"), sound_event (trigger_config = \"level_threshold=-20 (from -90 to 0 dBFS); sustain_ms=500\" — sustained loud sound), geo_distance (trigger_config = \"distance_m=300 (from 10 to 1000000 m); min_interval_sec=600 (from 60 to 86400)\" — fires when the phone has moved from the last saved point; requires ACCESS_FINE_LOCATION, works only while the process is alive), wifi_open (trigger_config = \"ssid_contains=…; min_interval_sec=600 (from 60 to 86400)\" — both options are optional: without ssid_contains it fires on any OPEN network (without encryption), the same network does not fire again; requires NEARBY_WIFI_DEVICES (API 31+) or ACCESS_FINE_LOCATION, works only while the process is alive). Health triggers: heart_rate_threshold (trigger_config = \"above=100\" or \"below=50\" (bpm 20–250, strict comparison) and an optional \"; dwell_sec=10\" (0–3600 s) — heart rate above/below the threshold; requires a TYPE_HEART_RATE sensor and the BODY_SENSORS permission), steps_reached (trigger_config = \"target=5000\", steps 1–1000000 — the delta of the cumulative TYPE_STEP_COUNTER from the moment of subscribing; requires ACTIVITY_RECOGNITION), no_movement (trigger_config = \"minutes=30\", 1–1440 — no significant movement; the source is TYPE_SIGNIFICANT_MOTION or the accelerometer), sleep_window (trigger_config = \"start=23:00; end=07:00\" — an HONEST HEURISTIC: a time window + screen off + phone stationary; Android has no public sleep-phase sensor, this is NOT a sleep measurement). If there is no suitable sensor on the device, the tool honestly refuses. action_type: start_chat (action_config = text of the request to the agent), agent_task (action_config = a TEMPLATE of the request that is filled with data from the fired event: {trigger} — event type, {value} — event value, {payload} — event payload, {name} — rule name; missing values become empty, unknown substitutions are left as is) or notify (action_config = \"title | text\", optionally \"| chatId\"). The tool honestly refuses on an invalid config.",
         "automation_rule_list" to "Show all automation rules: id, status (on/off), trigger and action, time of the last firing.",
+        "automation_rule_test" to "Check an automation rule without running its action: configuration validity, availability of required sensors and permissions, honest warnings about the trigger (alive-process-only / inexact time / missing access). Without id checks all enabled rules. Does nothing and changes nothing.",
         "automation_rule_toggle" to "Enable or disable an automation rule by id (see automation_rule_list) without deleting it. Disabling/enabling a time rule reschedules it.",
         "automation_rule_delete" to "Delete an automation rule by id (see automation_rule_list).",
         "events_recent" to "Show the most recent fired automation events (the \"what happened overnight\" log): time · trigger type · rule · value. Only events that actually started a rule are stored (not raw sensor readings); the log is limited to the last 500 events over 14 days. Optional parameters: limit (1–100, 20 by default) and type (filter by trigger type, e.g. battery_low).",
@@ -1329,7 +1333,8 @@ object EnToolStrings {
             "days" to "Time filter: only calls from the last N days"
         ),
         "call_start" to mapOf(
-            "phone" to "Phone number to call"
+            "phone" to "Phone number to call",
+            "sim_slot" to "Optional: SIM slot number for the call (1 or 2); omitted means the default SIM"
         ),
         "ussd_request" to mapOf(
             "code" to "USSD/service code, for example *#06# or *100#"
@@ -1351,7 +1356,13 @@ object EnToolStrings {
         ),
         "app_list" to emptyMap(),
         "app_launch" to mapOf(
-            "package" to "Package name of the app to launch"
+            "package" to "Package name of the app to launch (e.g. com.android.chrome)",
+            "name" to "User-visible app name (when the package is unknown)"
+        ),
+        "shizuku_status" to emptyMap(),
+        "shizuku_shell" to mapOf(
+            "command" to "Shell command, for example 'settings get global airplane_mode_on' or 'pm list packages -3'",
+            "timeout_sec" to "Timeout in seconds (1-600, default 60)"
         ),
         "app_uninstall" to mapOf(
             "package" to "Package name of the app to uninstall"
@@ -1550,6 +1561,7 @@ object EnToolStrings {
         ),
         "ui_type" to mapOf(
             "text" to "Text to type",
+            "submit" to "Optional: IME action after typing - search, send, done, go, next or enter",
             "selectorText" to "Target field text (optional)",
             "textContains" to "Field text substring (optional)",
             "id" to "Field view id (optional)",
@@ -1602,6 +1614,11 @@ object EnToolStrings {
         "notification_reply" to mapOf(
             "key" to "Notification key",
             "text" to "Reply text"
+        ),
+        "notification_action" to mapOf(
+            "key" to "Notification key from notification_list",
+            "index" to "Action number starting at 1, as shown by notification_extras",
+            "title" to "Substring of the action button title (when index is not given)"
         ),
         "notification_clear_all" to emptyMap(),
         "notification_channels_list" to emptyMap(),
@@ -2152,6 +2169,9 @@ object EnToolStrings {
             "action_config" to "Action configuration (format depends on the type, see the tool description)."
         ),
         "automation_rule_list" to emptyMap(),
+        "automation_rule_test" to mapOf(
+            "id" to "Rule id from automation_rule_list (optional; omitted means all enabled rules)"
+        ),
         "automation_rule_toggle" to mapOf(
             "id" to "Rule ID from automation_rule_list",
             "enabled" to "true — enable, false — disable"

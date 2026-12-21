@@ -20,7 +20,10 @@ internal suspend fun UiActionEngine.tapAction(service: AccessibilityService, arg
     val x = arguments.str("x")?.toIntOrNull()
     val y = arguments.str("y")?.toIntOrNull()
     if (x != null && y != null) {
-        return gestureResult(service, tapStroke(x.toFloat(), y.toFloat()), "Тап ($x,$y)")
+        val before = snapshotScreen(service)
+        val dispatched = gestureResult(service, tapStroke(x.toFloat(), y.toFloat()), "Тап ($x,$y)")
+        if (!dispatched.success) return dispatched
+        return withScreenChange(service, before, dispatched.output)
     }
     val selector = selectorFrom(arguments, textIsSelector = true)
     if (selector.isEmpty) {
@@ -34,26 +37,39 @@ internal suspend fun UiActionEngine.tapAction(service: AccessibilityService, arg
         ?: return ToolResult(false, notFound(selector))
     // Prefer a clickable target: the matched label itself, or its nearest clickable ancestor.
     val target = UiSelectorResolver.bestClickable(match) ?: match.node
-    val real = target.ref as? AccessibilityNodeInfo
-    if (real != null && real.isClickable && real.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
-        return ToolResult(true, "Нажал: ${nodeLabel(target)}")
+    if (!target.enabled) {
+        return ToolResult(
+            false,
+            "Элемент «${nodeLabel(target)}» сейчас недоступен (disabled) — нажатие не выполнено. " +
+                "Сними ui_tree или подожди, пока элемент станет активным."
+        )
     }
-    return gestureResult(
+    val real = target.ref as? AccessibilityNodeInfo
+    val before = snapshotScreen(service)
+    if (real != null && real.isClickable && real.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+        return withScreenChange(service, before, "Нажал: ${nodeLabel(target)}")
+    }
+    val dispatched = gestureResult(
         service,
         tapStroke(target.bounds.centerX.toFloat(), target.bounds.centerY.toFloat()),
         "Нажал: ${nodeLabel(target)}"
     )
+    if (!dispatched.success) return dispatched
+    return withScreenChange(service, before, dispatched.output)
 }
 
 internal suspend fun UiActionEngine.longPressAction(service: AccessibilityService, arguments: JsonObject): ToolResult {
     val x = arguments.str("x")?.toIntOrNull()
     val y = arguments.str("y")?.toIntOrNull()
     if (x != null && y != null) {
-        return gestureResult(
+        val before = snapshotScreen(service)
+        val dispatched = gestureResult(
             service,
             stroke(x.toFloat(), y.toFloat(), x.toFloat(), y.toFloat(), 700),
             "Долгое нажатие ($x,$y)"
         )
+        if (!dispatched.success) return dispatched
+        return withScreenChange(service, before, dispatched.output)
     }
     val selector = selectorFrom(arguments, textIsSelector = true)
     if (selector.isEmpty) {
@@ -66,13 +82,20 @@ internal suspend fun UiActionEngine.longPressAction(service: AccessibilityServic
     val match = resolveOnService(service, selector)
         ?: return ToolResult(false, notFound(selector))
     val target = UiSelectorResolver.bestClickable(match) ?: match.node
+    if (!target.enabled) {
+        return ToolResult(
+            false,
+            "Элемент «${nodeLabel(target)}» сейчас недоступен (disabled) — долгое нажатие не выполнено."
+        )
+    }
     val real = target.ref as? AccessibilityNodeInfo
+    val before = snapshotScreen(service)
     if (real != null && real.isLongClickable &&
         real.performAction(AccessibilityNodeInfo.ACTION_LONG_CLICK)
     ) {
-        return ToolResult(true, "Долгое нажатие: ${nodeLabel(target)}")
+        return withScreenChange(service, before, "Долгое нажатие: ${nodeLabel(target)}")
     }
-    return gestureResult(
+    val dispatched = gestureResult(
         service,
         stroke(
             target.bounds.centerX.toFloat(),
@@ -83,6 +106,8 @@ internal suspend fun UiActionEngine.longPressAction(service: AccessibilityServic
         ),
         "Долгое нажатие: ${nodeLabel(target)}"
     )
+    if (!dispatched.success) return dispatched
+    return withScreenChange(service, before, dispatched.output)
 }
 
 internal suspend fun UiActionEngine.swipeAction(service: AccessibilityService, arguments: JsonObject): ToolResult {
@@ -94,22 +119,26 @@ internal suspend fun UiActionEngine.swipeAction(service: AccessibilityService, a
         return ToolResult(false, "Укажите x1, y1, x2, y2.")
     }
     val duration = arguments.str("duration_ms")?.toLongOrNull()?.coerceIn(50, 3000) ?: 300
-    return gestureResult(
+    val before = snapshotScreen(service)
+    val dispatched = gestureResult(
         service,
         stroke(x1.toFloat(), y1.toFloat(), x2.toFloat(), y2.toFloat(), duration),
         "Свайп"
     )
+    if (!dispatched.success) return dispatched
+    return withScreenChange(service, before, dispatched.output)
 }
 
 internal suspend fun UiActionEngine.scrollAction(service: AccessibilityService, arguments: JsonObject): ToolResult {
     val direction = (arguments.str("direction") ?: "down").lowercase()
     val forward = direction == "down" || direction == "forward" || direction == "вниз"
+    val before = snapshotScreen(service)
     val scrollable = findScrollable(service.rootInActiveWindow)
     if (scrollable != null) {
         val action = if (forward) AccessibilityNodeInfo.ACTION_SCROLL_FORWARD
         else AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD
         if (scrollable.performAction(action)) {
-            return ToolResult(true, "Прокрутил: $direction")
+            return withScreenChange(service, before, "Прокрутил: $direction")
         }
     }
     // Fallback: swipe in the middle of the screen.
@@ -117,7 +146,9 @@ internal suspend fun UiActionEngine.scrollAction(service: AccessibilityService, 
     val cx = dm.widthPixels / 2f
     val fromY = if (forward) dm.heightPixels * 0.7f else dm.heightPixels * 0.3f
     val toY = if (forward) dm.heightPixels * 0.3f else dm.heightPixels * 0.7f
-    return gestureResult(service, stroke(cx, fromY, cx, toY, 300), "Прокрутил: $direction")
+    val dispatched = gestureResult(service, stroke(cx, fromY, cx, toY, 300), "Прокрутил: $direction")
+    if (!dispatched.success) return dispatched
+    return withScreenChange(service, before, dispatched.output)
 }
 
 internal suspend fun UiActionEngine.gestureMultiAction(

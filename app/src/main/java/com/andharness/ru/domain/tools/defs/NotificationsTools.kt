@@ -46,6 +46,22 @@ internal object NotificationsTools {
             },
         ),
         Tool(
+            name = "notification_action",
+            description = "Нажать кнопку-действие уведомления (например «Отметить прочитанным», «Удалить», " +
+                "«Принять») по key из notification_list. Укажите index — номер действия с 1 (список действий " +
+                "показывает notification_extras) или title — подстроку названия кнопки. Для ответа текстом " +
+                "используйте notification_reply. Требует включённого доступа к уведомлениям.",
+            parameters = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("key") { put("type", "string"); put("description", "key уведомления из notification_list") }
+                    putJsonObject("index") { put("type", "string"); put("description", "Номер действия уведомления (с 1), как в notification_extras") }
+                    putJsonObject("title") { put("type", "string"); put("description", "Подстрока названия кнопки-действия (если index не указан)") }
+                }
+                putJsonArray("required") { add(JsonPrimitive("key")) }
+            },
+        ),
+        Tool(
             name = "notification_clear_all",
             description = "Снять (закрыть) все активные уведомления. Требует включённого доступа к уведомлениям. Честно сообщает, сколько уведомлений снять не удалось (например, постоянные/неубираемые).",
             parameters = buildJsonObject { put("type", "object") },

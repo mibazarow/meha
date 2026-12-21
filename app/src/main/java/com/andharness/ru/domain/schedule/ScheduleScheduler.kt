@@ -16,4 +16,11 @@ interface ScheduleScheduler {
      * execute the same occurrence twice.
      */
     fun scheduleOverdue(task: ScheduledTask, slotMs: Long)
+
+    companion object {
+        /** Unique work name shared by the scheduler and the exact-alarm receiver. */
+        fun uniqueName(taskId: Long): String = "andharness_schedule_$taskId"
+
+        fun tag(taskId: Long): String = "andharness_schedule_tag_$taskId"
+    }
 }

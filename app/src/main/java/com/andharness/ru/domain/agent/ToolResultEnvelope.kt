@@ -31,6 +31,17 @@ object ToolResultEnvelope {
     fun envelope(code: Int, body: String): String = "$PREFIX$code\n$body"
 
     /**
+     * Failure envelope enriched with the machine-readable [ToolErrorClassifier] verdict:
+     * `exit 1 kind=network retryable=yes` on the first line. A success (or a missing issue) falls
+     * back to the plain [wrap] shape, so no existing consumer changes.
+     */
+    fun wrapDetailed(success: Boolean, body: String, issue: ToolErrorClassifier.Issue?): String {
+        if (success || issue == null) return wrap(success, body)
+        val retryable = if (issue.retryable) "yes" else "no"
+        return "$PREFIX$EXIT_FAILURE kind=${issue.kind} retryable=$retryable\n$body"
+    }
+
+    /**
      * Splits a possibly enveloped text into `(exitCode, body)`. Text without a valid envelope (a
      * legacy/raw tool output, or prose that merely starts with "exit") returns `null` for the code
      * and the ORIGINAL text as the body, so callers never lose content.
@@ -39,7 +50,10 @@ object ToolResultEnvelope {
         val newline = text.indexOf('\n')
         val firstLine = if (newline >= 0) text.substring(0, newline) else text
         if (!firstLine.startsWith(PREFIX)) return null to text
-        val code = firstLine.removePrefix(PREFIX).trim().toIntOrNull() ?: return null to text
+        // The first line may carry extra machine-readable tokens after the code (`exit 1
+        // kind=network retryable=yes`), so only the first whitespace-delimited token is the code.
+        val code = firstLine.removePrefix(PREFIX).trim().substringBefore(' ').toIntOrNull()
+            ?: return null to text
         val body = if (newline >= 0) text.substring(newline + 1) else ""
         return code to body
     }

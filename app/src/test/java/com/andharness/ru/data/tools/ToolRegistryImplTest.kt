@@ -364,4 +364,26 @@ class ToolRegistryImplTest {
             handler.received!!.getValue("overwrite") is JsonNull,
         )
     }
+
+    @Test
+    fun missingRequiredParameterIsRejectedBeforeTheHandlerRuns() = runTest {
+        val handler = CapturingHandler("files_write")
+        val registry = registry(setOf(handler), FakePermissionManager(granted = true))
+        val result = registry.execute("files_write", """{"content":"hi"}""")
+        assertFalse(result.success)
+        assertTrue(result.output.contains("не хватает обязательного параметра"))
+        assertTrue(result.output.contains("path"))
+        assertNull("the handler must not run on invalid arguments", handler.received)
+    }
+
+    @Test
+    fun valueOutsideDeclaredEnumIsRejectedWithAllowedValues() = runTest {
+        val handler = CapturingHandler("device_search")
+        val registry = registry(setOf(handler), FakePermissionManager(granted = true))
+        val result = registry.execute("device_search", """{"query":"замок","type":"video"}""")
+        assertFalse(result.success)
+        assertTrue(result.output.contains("type"))
+        assertTrue(result.output.contains("image"))
+        assertNull(handler.received)
+    }
 }

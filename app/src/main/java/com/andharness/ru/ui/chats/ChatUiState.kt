@@ -12,6 +12,14 @@ data class ChatUiState(
     val isVoiceChat: Boolean = false,
     /** True while the chat's TTS engine is speaking the current answer (manual or automatic). */
     val isSpeaking: Boolean = false,
+    /** Voice mode: TTS speech-rate multiplier (0.75×–1.5× presets). */
+    val voiceSpeechRate: Float = 1.0f,
+    /** Voice mode: after the reply finishes speaking, start listening again automatically. */
+    val voiceContinuousDialog: Boolean = false,
+    /** Voice mode: announce tool steps aloud (labels only, never arguments). */
+    val voiceAnnounceActions: Boolean = false,
+    /** Monotonic token bumped when a finished reply should re-open the microphone. */
+    val voiceListenToken: Long = 0L,
     val messages: List<MessageEntity> = emptyList(),
     val input: String = "",
     val isStreaming: Boolean = false,

@@ -19,6 +19,7 @@ import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -34,6 +35,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -119,6 +121,43 @@ internal fun VoiceChatPanel(
         }
     }
 
+    val startListening: () -> Unit = {
+        viewModel.stopSpeaking()
+        partialText = ""
+        notice = null
+        val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
+            PackageManager.PERMISSION_GRANTED
+        if (granted) {
+            dictation.start()
+        } else {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    // System entry points (assistant gesture, «Голос» tile) ask for an immediate listening session.
+    val latestState by rememberUpdatedState(state)
+    val latestStartListening by rememberUpdatedState(startListening)
+    LaunchedEffect(Unit) {
+        VoiceAutoListenBus.requests.collect { token ->
+            if (token > 0L && latestState.isVoiceChat) {
+                VoiceAutoListenBus.consume(token)
+                if (!latestState.isStreaming && !listening) latestStartListening()
+            }
+        }
+    }
+
+    // «Непрерывный диалог»: after a reply finished speaking, ChatViewModel bumps voiceListenToken
+    // and the microphone re-opens automatically (only while this chat is on screen and idle).
+    var handledListenToken by remember { mutableStateOf(state.voiceListenToken) }
+    val latestIsStreaming by rememberUpdatedState(state.isStreaming)
+    LaunchedEffect(state.voiceListenToken) {
+        val token = state.voiceListenToken
+        if (token > handledListenToken) {
+            handledListenToken = token
+            if (!latestIsStreaming && !listening) latestStartListening()
+        }
+    }
+
     dictation.onListeningChanged = { listening = it }
     dictation.onPartialResult = { text ->
         if (text.isNotBlank()) partialText = text
@@ -179,18 +218,7 @@ internal fun VoiceChatPanel(
                 viewModel.stopSpeaking()
             }
             listening -> dictation.stop()
-            else -> {
-                viewModel.stopSpeaking()
-                partialText = ""
-                notice = null
-                val granted = context.checkSelfPermission(Manifest.permission.RECORD_AUDIO) ==
-                    PackageManager.PERMISSION_GRANTED
-                if (granted) {
-                    dictation.start()
-                } else {
-                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            }
+            else -> startListening()
         }
     }
 
@@ -336,5 +364,50 @@ internal fun VoiceChatPanel(
                 textAlign = TextAlign.Center
             )
         }
+        // Voice settings: TTS rate (tap cycles the presets), continuous dialogue, spoken actions.
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            VoiceControlChip(
+                text = stringResource(R.string.voice_rate_chip, state.voiceSpeechRate),
+                selected = false,
+                onClick = {
+                    val steps = VoicePrefs.RATE_STEPS
+                    val current = steps.indexOfFirst { kotlin.math.abs(it - state.voiceSpeechRate) < 0.01f }
+                    viewModel.setVoiceSpeechRate(steps[(current + 1) % steps.size])
+                }
+            )
+            VoiceControlChip(
+                text = stringResource(R.string.voice_continuous_chip),
+                selected = state.voiceContinuousDialog,
+                onClick = { viewModel.setVoiceContinuousDialog(!state.voiceContinuousDialog) }
+            )
+            VoiceControlChip(
+                text = stringResource(R.string.voice_actions_chip),
+                selected = state.voiceAnnounceActions,
+                onClick = { viewModel.setVoiceAnnounceActions(!state.voiceAnnounceActions) }
+            )
+        }
     }
+}
+
+/** Small pill toggle used by the voice panel's settings row (rate / dialogue / spoken actions). */
+@Composable
+private fun VoiceControlChip(
+    text: String,
+    selected: Boolean,
+    onClick: () -> Unit
+) {
+    val scheme = MaterialTheme.colorScheme
+    Text(
+        text = text,
+        style = MaterialTheme.typography.labelMedium,
+        color = if (selected) scheme.onPrimaryContainer else scheme.onSurfaceVariant,
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) scheme.primaryContainer else scheme.surfaceContainerHigh)
+            .clickable(onClick = onClick)
+            .padding(horizontal = 12.dp, vertical = 6.dp)
+    )
 }

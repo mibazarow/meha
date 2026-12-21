@@ -329,11 +329,33 @@
         <!-- Quick Settings tile «ANDharness» (update.md idea #10). BIND_QUICK_SETTINGS_TILE makes
              the system the only possible binder; exported so the tile can be bound and shown.
              https://developer.android.com/develop/ui/views/quicksettings-tiles -->
+        <!-- Optional Shizuku bridge: exposes the Shizuku binder to this app only through the
+             system-signed Shizuku service. Absent Shizuku → provider stays harmless. -->
+        <provider
+            android:name="rikka.shizuku.ShizukuProvider"
+            android:authorities="${applicationId}.shizuku"
+            android:multiprocess="false"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.INTERACT_ACROSS_USERS_FULL" />
+
         <service
             android:name=".inbound.QuickChatTileService"
             android:exported="true"
             android:icon="@drawable/ic_tile_chat"
             android:label="@string/tile_label"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Quick Settings tile «Голос»: opens the pinned voice chat and starts listening. -->
+        <service
+            android:name=".inbound.VoiceChatTileService"
+            android:exported="true"
+            android:icon="@drawable/ic_mic"
+            android:label="@string/tile_voice_label"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
             <intent-filter>
                 <action android:name="android.service.quicksettings.action.QS_TILE" />
@@ -622,6 +644,10 @@
                 <action android:name="android.app.action.DEVICE_ADMIN_ENABLED" />
             </intent-filter>
         </receiver>
+
+        <receiver
+            android:name=".data.schedule.ExactScheduleReceiver"
+            android:exported="false" />
 
         <receiver
             android:name=".data.alarm.ExactAlarmReceiver"

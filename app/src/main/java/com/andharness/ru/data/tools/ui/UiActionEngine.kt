@@ -3,6 +3,8 @@ package com.andharness.ru.data.tools.ui
 import android.accessibilityservice.AccessibilityService
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.accessibilityservice.GestureDescription
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.graphics.Path
@@ -19,10 +21,12 @@ import com.andharness.ru.domain.agent.ToolResult
 import com.andharness.ru.domain.ui.KeyEventMapper
 import com.andharness.ru.domain.ui.UiMatch
 import com.andharness.ru.domain.ui.UiNode
+import com.andharness.ru.domain.ui.UiActionVerifier
 import com.andharness.ru.domain.ui.UiSelector
 import com.andharness.ru.domain.ui.UiSelectorResolver
 import com.andharness.ru.service.AccessibilityAutomationService
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
@@ -79,25 +83,72 @@ internal class UiActionEngine(
     suspend fun typeAction(service: AccessibilityService, arguments: JsonObject): ToolResult {
         val text = arguments.str("text")
             ?: return ToolResult(false, "Укажите text.")
+        // Optional IME action after typing: search | send | done | go | next | enter (or true/да).
+        val submit = arguments.str("submit")?.trim()?.lowercase()
+            ?.takeIf { it.isNotEmpty() && it != "false" && it != "нет" && it != "no" }
         // `text` is the payload here, so a text-based target selector uses `selectorText`.
         val selector = selectorFrom(arguments, textIsSelector = false)
         val match = if (selector.isEmpty) null else resolveOnService(service, selector)
+        val focus = service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
         val target = (match?.node?.ref as? AccessibilityNodeInfo)
             ?: (match?.let { UiSelectorResolver.bestClickable(it) }?.ref as? AccessibilityNodeInfo)
-            ?: service.rootInActiveWindow?.findFocus(AccessibilityNodeInfo.FOCUS_INPUT)
+            ?: focus
             ?: return ToolResult(
                 false,
                 "Поле ввода не найдено (снимите ui_tree и укажите selector: selectorText, " +
                     "contentDescription, resourceId, className)."
             )
+        if (!target.isEnabled) {
+            return ToolResult(false, "Поле «${labelOf(target)}» сейчас недоступно (disabled) — текст не введён.")
+        }
+        val before = snapshotScreen(service)
+        // Some fields (Compose/WebView/custom views) ignore ACTION_SET_TEXT until they actually have
+        // input focus: ask for focus, then fall back to a tap at the field's centre if needed.
+        if (!target.isFocused) {
+            runCatching { target.performAction(AccessibilityNodeInfo.ACTION_FOCUS) }
+            if (!target.isFocused) {
+                val rect = android.graphics.Rect().also { target.getBoundsInScreen(it) }
+                if (!rect.isEmpty) {
+                    dispatchAndAwait(service, tapStroke(rect.exactCenterX(), rect.exactCenterY()), 50L)
+                }
+            }
+            delay(FOCUS_SETTLE_MS)
+        }
         val args = Bundle().apply {
             putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text)
         }
-        return if (target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) {
-            ToolResult(true, "Ввёл текст в «${labelOf(target)}».")
-        } else {
-            ToolResult(false, "Не удалось ввести текст (элемент не редактируемый).")
+        var entered = runCatching { target.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args) }
+            .getOrDefault(false)
+        var viaClipboard = false
+        if (!entered && target.isEditable) {
+            // Honest fallback: put the text on the clipboard (only when the system actually accepted
+            // it — a background app cannot write the clipboard) and paste into the focused field.
+            entered = runCatching {
+                val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                cm?.setPrimaryClip(ClipData.newPlainText("meha", text))
+                val current = cm?.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
+                current == text && target.performAction(AccessibilityNodeInfo.ACTION_PASTE)
+            }.getOrDefault(false)
+            viaClipboard = entered
         }
+        if (!entered) {
+            return ToolResult(
+                false,
+                "Не удалось ввести текст в «${labelOf(target)}»: поле не приняло ACTION_SET_TEXT " +
+                    "и не удалось вставить из буфера. Сними ui_tree и проверь, что поле редактируемое."
+            )
+        }
+        val message = buildString {
+            append(if (viaClipboard) "Вставил текст в «${labelOf(target)}» через буфер обмена."
+            else "Ввёл текст в «${labelOf(target)}».")
+            if (submit != null) {
+                val sent = runCatching { target.performAction(AccessibilityNodeInfo.AccessibilityAction.ACTION_IME_ENTER.id) }
+                    .getOrDefault(false)
+                if (sent) append(" Отправил IME-действие «$submit».") else
+                    append(" Не удалось нажать «$submit»: клавиатура не поддержала ACTION_IME_ENTER.")
+            }
+        }
+        return withScreenChange(service, before, message)
     }
 
     /**
@@ -246,12 +297,46 @@ internal class UiActionEngine(
 
     // ---- helpers ----
 
+    /**
+     * Compact snapshot of the screen used to verify that an action actually changed something:
+     * foreground package plus the bounded set of visible labels.
+     */
+    internal fun snapshotScreen(service: AccessibilityService): UiActionVerifier.Snapshot {
+        val root = runCatching { service.rootInActiveWindow }.getOrNull()
+        val pkg = runCatching { root?.packageName?.toString().orEmpty() }.getOrDefault("")
+        val labels = runCatching {
+            AccessibilityTree.collect(root, SNAPSHOT_NODES)
+                .map { it.label.trim() }
+                .filter { it.isNotEmpty() && it.length <= 80 }
+                .toSet()
+        }.getOrDefault(emptySet())
+        return UiActionVerifier.Snapshot(pkg, labels)
+    }
+
+    /**
+     * Waits a short settle time after a dispatched action, re-snapshots the screen and appends the
+     * honest before/after verdict ("экран изменился / не изменился") to [successText].
+     */
+    internal suspend fun withScreenChange(
+        service: AccessibilityService,
+        before: UiActionVerifier.Snapshot,
+        successText: String
+    ): ToolResult {
+        delay(ACTION_SETTLE_MS)
+        val after = snapshotScreen(service)
+        return ToolResult(true, successText + "\n" + UiActionVerifier.describeChange(before, after))
+    }
+
     /** Compact one-line rendering of a resolved node, including the centre for a follow-up ui_tap. */
     internal fun describeNode(node: UiNode): String {
         val flags = buildString {
             if (node.clickable) append(" [click]")
             if (node.editable) append(" [edit]")
             if (node.scrollable) append(" [scroll]")
+            if (!node.enabled) append(" [disabled]")
+            if (node.checked) append(" [checked]")
+            if (node.selected) append(" [selected]")
+            if (node.focused) append(" [focused]")
         }
         return "text=«${node.text ?: "-"}» desc=«${node.contentDescription ?: "-"}» " +
             "class=${node.className ?: "?"}$flags id=${node.resourceId ?: "-"} " +
@@ -437,6 +522,15 @@ internal class UiActionEngine(
     internal companion object {
         /** Extra budget on top of the gesture duration while waiting for the completion callback. */
         private const val CALLBACK_TIMEOUT_MS = 1_500L
+
+        /** Short settle after an action before the screen is compared (animation/navigation). */
+        private const val ACTION_SETTLE_MS = 350L
+
+        /** Delay after focusing a field before ACTION_SET_TEXT is attempted. */
+        private const val FOCUS_SETTLE_MS = 80L
+
+        /** Visible labels kept per screen snapshot for the change verdict. */
+        private const val SNAPSHOT_NODES = 80
 
         /** `ui_find`: default and hard cap on returned matches. */
         const val DEFAULT_FIND_LIMIT = 20

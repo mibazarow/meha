@@ -4,6 +4,7 @@ import com.andharness.ru.data.db.entity.ChatEntity
 import com.andharness.ru.data.db.entity.MessageEntity
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.emptyFlow
+import kotlinx.coroutines.flow.first
 
 /**
  * Aggregates chat and message persistence over the Room DAOs.
@@ -24,6 +25,15 @@ interface ChatRepository {
      */
     suspend fun chatExists(chatId: Long): Boolean
     fun observeMessages(chatId: Long): Flow<List<MessageEntity>>
+
+    /**
+     * Newest [limit] messages of [chatId] in chronological order. Used by per-turn tool retrieval
+     * (recent tool names + a short conversation tail), so a long chat does not need to load its
+     * whole history from the database on every turn. The default keeps simple in-memory test fakes
+     * source-compatible; the production repository overrides it with a LIMIT query.
+     */
+    suspend fun recentMessages(chatId: Long, limit: Int): List<MessageEntity> =
+        observeMessages(chatId).first().takeLast(limit)
 
     /**
      * The last user/assistant message of each chat, keyed by [MessageEntity.chatId] — one query for

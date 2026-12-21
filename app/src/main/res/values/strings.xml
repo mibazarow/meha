@@ -13,6 +13,10 @@
     <!-- «Что это?» inbound target: share sheet (text/image) and text-selection toolbar. -->
     <string name="explain_target_label">Спросить Меху: что это?</string>
     <string name="tile_label">Меха</string>
+    <string name="tile_voice_label">Меха: голос</string>
+    <string name="voice_rate_chip">%1$.2f×</string>
+    <string name="voice_continuous_chip">Диалог</string>
+    <string name="voice_actions_chip">Действия</string>
     <string name="widget_description">Меха: новый чат и последние чаты</string>
     <string name="widget_subtitle">AI-ассистент</string>
     <string name="widget_no_chats">Чатов пока нет — начните новый</string>
@@ -529,4 +533,5 @@
     <string name="license_footer">Продолжая, вы подтверждаете, что действуете на свой страх и риск.</string>
     <string name="license_accept">Принять и продолжить</string>
     <string name="license_decline">Отказаться и выйти</string>
+    <string name="widget_voice">Голос</string>
 </resources>

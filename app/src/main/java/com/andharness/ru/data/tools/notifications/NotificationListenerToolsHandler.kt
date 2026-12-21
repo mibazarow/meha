@@ -160,6 +160,53 @@ class NotificationListenerToolsHandler(
             }
         },
         object : ToolHandler {
+            override val name = "notification_action"
+            override suspend fun execute(arguments: JsonObject): ToolResult = withContext(Dispatchers.IO) {
+                val sbn = resolve(arguments) ?: return@withContext notFoundOrDisabled()
+                val actions = sbn.notification.actions
+                if (actions.isNullOrEmpty()) {
+                    return@withContext ToolResult(false, "У этого уведомления нет кнопок-действий.")
+                }
+                val index = arguments.str("index")?.trim()?.toIntOrNull()
+                val title = arguments.str("title")?.trim()?.takeIf { it.isNotEmpty() }
+                if (index == null && title == null) {
+                    return@withContext ToolResult(
+                        false,
+                        "Укажите index (номер действия с 1, список — notification_extras) или title."
+                    )
+                }
+                val action = when {
+                    index != null -> actions.getOrNull(index - 1)
+                        ?: return@withContext ToolResult(
+                            false,
+                            "Действия №$index нет: у уведомления ${actions.size} кнопк(и) — " +
+                                "сними notification_extras и проверь index (нумерация с 1)."
+                        )
+                    else -> actions.firstOrNull {
+                        it.title?.toString()?.contains(title.orEmpty(), ignoreCase = true) == true
+                    } ?: return@withContext ToolResult(
+                        false,
+                        "Кнопка с названием «$title» не найдена. Доступные: " +
+                            actions.mapIndexedNotNull { i, a -> a.title?.toString()?.let { "${i + 1}. $it" } }
+                                .joinToString("; ").ifEmpty { "без названий" } + "."
+                    )
+                }
+                val pending = action.actionIntent
+                    ?: return@withContext ToolResult(
+                        false,
+                        "У действия «${action.title ?: "—"}» нет PendingIntent — нажать его программно нельзя."
+                    )
+                return@withContext try {
+                    pending.send()
+                    ToolResult(true, "Нажал действие «${action.title ?: "…"}» уведомления от ${sbn.packageName}.")
+                } catch (e: PendingIntent.CanceledException) {
+                    ToolResult(false, "Действие уведомления больше недействительно (уведомление уже снято или устарело).")
+                } catch (e: Exception) {
+                    ToolResult(false, "Ошибка: ${e.message}")
+                }
+            }
+        },
+        object : ToolHandler {
             override val name = "notification_extras"
             override suspend fun execute(arguments: JsonObject): ToolResult = withContext(Dispatchers.IO) {
                 try {

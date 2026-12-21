@@ -33,6 +33,7 @@ import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
@@ -188,6 +189,25 @@ private fun Header(context: Context, colors: ColorProviders) {
                 modifier = GlanceModifier.padding(top = 1.dp)
             )
         }
+        Box(
+            modifier = GlanceModifier
+                .background(colors.secondaryContainer)
+                .cornerRadius(CTA_CORNER_RADIUS)
+                .padding(horizontal = 10.dp, vertical = 8.dp)
+                .clickable(actionStartActivity(InboundIntents.voiceChat(context))),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = context.getString(R.string.widget_voice),
+                maxLines = 1,
+                style = TextStyle(
+                    color = colors.onSecondaryContainer,
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                )
+            )
+        }
+        Spacer(GlanceModifier.width(6.dp))
         Box(
             modifier = GlanceModifier
                 .background(colors.primary)

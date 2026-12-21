@@ -245,7 +245,12 @@ fun ChatScreen(
     LaunchedEffect(state.pendingPermission) {
         val permission = state.pendingPermission
         if (permission != null) {
-            if (viewModel.isSpecialPermission(permission)) {
+            if (permission == com.andharness.ru.domain.permission.SpecialAccess.SHIZUKU) {
+                // Optional Shizuku bridge: its own permission dialog (not a system Settings screen).
+                val granted = com.andharness.ru.ui.permission.ShizukuPermissionFlow.request()
+                if (granted) viewModel.awaitPermissionResult(permission)
+                else viewModel.denyPermission()
+            } else if (viewModel.isSpecialPermission(permission)) {
                 val intent = SpecialAccessIntents.intentFor(context, permission)
                 android.util.Log.d("Andharness", "perm request: $permission special=${viewModel.isSpecialPermission(permission)} action=${intent?.action}")
                 if (intent != null) {

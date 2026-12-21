@@ -37,6 +37,12 @@ object SpecialAccess {
     const val INSTALL_UNKNOWN_APPS = "special:install_unknown_apps"
 
     /**
+     * Shizuku bridge access (optional): the user grants it in the Shizuku permission dialog, which
+     * unlocks ADB-shell commands (`shizuku_shell`). Tools degrade honestly when Shizuku is absent.
+     */
+    const val SHIZUKU = "special:shizuku"
+
+    /**
      * The manifest/special permissions handled by the existing settings-screen flow. Values come
      * from [PermissionNames] (byte-identical to the `android.Manifest.permission` constants,
      * verified against android.jar) so the domain layer stays free of Android framework imports.
@@ -51,6 +57,7 @@ object SpecialAccess {
         DEVICE_ADMIN,
         AUTOFILL,
         INSTALL_UNKNOWN_APPS,
+        SHIZUKU,
     )
 
     /** Builds the tool-result marker the orchestrator recognizes as "permission required". */

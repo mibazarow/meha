@@ -1,6 +1,8 @@
 package com.andharness.ru.data.agent
 
 import android.content.Context
+import android.os.Build
+import android.os.Environment
 import android.util.Log
 import com.andharness.ru.bg.AgentForegroundService
 import com.andharness.ru.bg.OfflineActionWorker
@@ -14,6 +16,7 @@ import com.andharness.ru.domain.agent.AgentStatus
 import com.andharness.ru.domain.agent.AssistantTextSanitizer
 import com.andharness.ru.domain.agent.ToolActivity
 import com.andharness.ru.domain.agent.ToolActivityState
+import com.andharness.ru.domain.agent.ToolErrorClassifier
 import com.andharness.ru.domain.agent.ToolStep
 import com.andharness.ru.domain.agent.ContextManager
 import com.andharness.ru.domain.agent.DeviceActionClaimDetector
@@ -38,8 +41,11 @@ import com.andharness.ru.domain.chat.AttachmentPolicy
 import com.andharness.ru.domain.chat.ChatAttachment
 import com.andharness.ru.domain.chat.ChatRepository
 import com.andharness.ru.domain.chat.CurrentChatProvider
+import com.andharness.ru.data.tools.effectiveToolRoot
+import com.andharness.ru.domain.tools.ToolConcurrency
 import com.andharness.ru.domain.tools.ToolExecutionContext
 import com.andharness.ru.domain.tools.ToolRegistry
+import com.andharness.ru.domain.tools.ToolTimeouts
 import com.andharness.ru.data.llm.LlmTimeouts
 import com.andharness.ru.data.style.StyleProfileStore
 import com.andharness.ru.domain.settings.LlmSettingsStore
@@ -54,6 +60,8 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
@@ -211,6 +219,13 @@ class AgentOrchestratorImpl @Inject constructor(
         @Volatile
         var cancelRequested = false
 
+        /**
+         * False for event-triggered/automation runs: catalog `dangerous` tools (send, call, delete,
+         * install, …) are refused with an honest explanation instead of executing unattended.
+         */
+        @Volatile
+        var allowDangerousTools: Boolean = true
+
         /** Honest reason of a watchdog force-stop, kept so `finalize` can report it as ERROR. */
         @Volatile
         var forcedStopReason: String? = null
@@ -323,8 +338,19 @@ class AgentOrchestratorImpl @Inject constructor(
         userMessage: String,
         attachments: List<ChatAttachment>,
         priority: AgentRunPriority
+    ): AgentRunOutcome = start(chatId, userMessage, attachments, priority, allowDangerousTools = true)
+
+    override fun start(
+        chatId: Long,
+        userMessage: String,
+        attachments: List<ChatAttachment>,
+        priority: AgentRunPriority,
+        allowDangerousTools: Boolean
     ): AgentRunOutcome = when (
-        val begun = begin(chatId, userMessage, attachments, priority, learnStyle = true)
+        val begun = begin(
+            chatId, userMessage, attachments, priority,
+            learnStyle = true, allowDangerousTools = allowDangerousTools
+        )
     ) {
         BeginResult.Busy -> AgentRunOutcome.BUSY
         is BeginResult.Started -> AgentRunOutcome.STARTED
@@ -342,8 +368,19 @@ class AgentOrchestratorImpl @Inject constructor(
         userMessage: String,
         attachments: List<ChatAttachment>,
         priority: AgentRunPriority
+    ): AgentRunOutcome = run(chatId, userMessage, attachments, priority, allowDangerousTools = true)
+
+    override suspend fun run(
+        chatId: Long,
+        userMessage: String,
+        attachments: List<ChatAttachment>,
+        priority: AgentRunPriority,
+        allowDangerousTools: Boolean
     ): AgentRunOutcome {
-        val begun = begin(chatId, userMessage, attachments, priority, learnStyle = false)
+        val begun = begin(
+            chatId, userMessage, attachments, priority,
+            learnStyle = false, allowDangerousTools = allowDangerousTools
+        )
         if (begun is BeginResult.Started) {
             // Wait for the owned turn. `join()` here is on the CALLER's coroutine, but the job lives
             // in the application scope, so a cancelled caller (navigation, a step budget) leaves the
@@ -367,7 +404,8 @@ class AgentOrchestratorImpl @Inject constructor(
         userMessage: String,
         attachments: List<ChatAttachment>,
         priority: AgentRunPriority,
-        learnStyle: Boolean
+        learnStyle: Boolean,
+        allowDangerousTools: Boolean = true
     ): BeginResult {
         val existing = runs[chatId]
         if (existing != null) {
@@ -393,6 +431,7 @@ class AgentOrchestratorImpl @Inject constructor(
         state.assistantId = null
         state.yieldRequested = false
         state.noAttemptCorrected = false
+        state.allowDangerousTools = allowDangerousTools
 
         val admission = limiter.request(chatId, priority)
         if (admission == RunConcurrencyLimiter.Admission.REJECTED) {
@@ -489,7 +528,7 @@ class AgentOrchestratorImpl @Inject constructor(
                 chatId,
                 userMessage,
                 language = settings.language
-            )
+            ).toMutableList()
             // Tool dispatch (update.md idea #6 audit hook + handlers that deep-link notifications)
             // reads chat/model from the per-run coroutine element, so two concurrent runs never
             // cross-talk. Nothing global is written here.
@@ -671,7 +710,7 @@ class AgentOrchestratorImpl @Inject constructor(
         userContent: String,
         attachments: List<ChatAttachment>,
         assistantId: Long,
-        runTools: List<LlmTool>
+        runTools: MutableList<LlmTool>
     ): String? {
         val settings = settingsStore.config.first()
         val compiled = contextManager.compile(chatId, runTools)
@@ -718,8 +757,8 @@ class AgentOrchestratorImpl @Inject constructor(
         // Exact-repeat detector (TOOLS_TASKS §3): a call that returns the SAME output as before gets a
         // short notice instead of a second copy of the error hint, which reads like fresh success.
         val repeatCalls = RepeatCallDetector()
-        // Token estimate of the tool schemas is constant for the whole run: compute it once.
-        val toolsTokenEstimate = LlmTokenEstimator.estimate(emptyList(), runTools)
+        // Token estimate of the tool schemas; recomputed only when tool_search adds a schema.
+        var toolsTokenEstimate = LlmTokenEstimator.estimate(emptyList(), runTools)
         // Persisting the assistant text on every streamed token would fire one Room UPDATE (and a
         // whole-list re-emission) per token. Persist on a throttle instead; the in-flight text is
         // published through the status flow so the UI still updates smoothly.
@@ -732,6 +771,45 @@ class AgentOrchestratorImpl @Inject constructor(
         var lastToolImageIndex: Int? = null
         // Monotonic id for the transient activity-timeline steps of THIS turn.
         var toolStepSeq = 0L
+
+        val dangerousNames = runCatching { toolRegistry.dangerousTools() }.getOrDefault(emptySet())
+        val filesAllowed = Build.VERSION.SDK_INT >= Build.VERSION_CODES.R &&
+            Environment.isExternalStorageManager()
+
+        /**
+         * Runs one tool call with the per-tool timeout, the restricted-run dangerous check and a
+         * single automatic retry for transient failures of pure read-only tools. Never throws
+         * (except cancellation): a timeout becomes an honest failed [ToolResult].
+         */
+        suspend fun executeToolCall(call: LlmToolCall): ToolResult {
+            if (!state.allowDangerousTools && call.name in dangerousNames) {
+                return ToolResult(false, dangerousBlockedMessage(call.name))
+            }
+            val timeoutMs = ToolTimeouts.timeoutMs(call.name)
+            suspend fun once(): ToolResult = try {
+                withTimeout(timeoutMs) { toolRegistry.execute(call.name, call.arguments) }
+            } catch (e: TimeoutCancellationException) {
+                Log.w(TAG, "Tool ${call.name} did not finish in ${timeoutMs / 1000}s — aborted")
+                ToolResult(
+                    false,
+                    "Инструмент «${call.name}» не завершился за ${timeoutMs / 1000} секунд " +
+                        "и был прерван. Действие НЕ выполнено — повторите попытку позже."
+                )
+            } finally {
+                state.noteProgress()
+            }
+            var result = once()
+            val retryable = !result.success && !state.cancelRequested &&
+                !result.output.startsWith(PERMISSION_REQUIRED_PREFIX) &&
+                ToolErrorClassifier.classify(call.name, result.output).retryable &&
+                ToolConcurrency.isReadOnly(call.name, filesAllowed)
+            if (retryable) {
+                Log.i(TAG, "Повтор $call.name после временной ошибки: ${result.output.take(120)}")
+                delay(TRANSIENT_RETRY_DELAY_MS)
+                result = once()
+            }
+            return result
+        }
 
         for (ignored in 0 until MAX_ITERATIONS) {
             if (state.cancelRequested) break
@@ -750,15 +828,33 @@ class AgentOrchestratorImpl @Inject constructor(
             var pendingToolCalls: List<LlmToolCall> = emptyList()
             val sb = StringBuilder()
 
-            // Hard pre-send budget check on the FULL request (messages + tool schemas), so an
-            // oversized payload is at least visible in the log instead of failing silently.
-            val requestTokens = LlmTokenEstimator.estimate(working) + toolsTokenEstimate
+            // Pre-send budget check on the FULL request (messages + tool schemas). The context is
+            // compiled once before the loop, but `working` keeps growing inside the loop (every
+            // tool result is appended), so before EACH call we fold the oldest oversized entries
+            // when the budget is exceeded; only what still does not fit is logged as sent as-is.
+            var requestTokens = LlmTokenEstimator.estimate(working) + toolsTokenEstimate
             if (requestTokens > settings.contextCompressionTokens) {
-                Log.w(
-                    TAG,
-                    "Запрос (~$requestTokens токенов) превышает бюджет " +
-                        "(${settings.contextCompressionTokens}) — отправляем как есть."
+                val folded = WorkingHistoryCompactor.compact(
+                    messages = working,
+                    budgetTokens = settings.contextCompressionTokens,
+                    toolsTokens = toolsTokenEstimate
                 )
+                if (folded.compacted) {
+                    working = folded.messages
+                    requestTokens = folded.afterTokens
+                    Log.i(
+                        TAG,
+                        "Контекст свёрнут внутри цикла: ~${folded.beforeTokens} → " +
+                            "~${folded.afterTokens} токенов (бюджет ${settings.contextCompressionTokens})"
+                    )
+                }
+                if (requestTokens > settings.contextCompressionTokens) {
+                    Log.w(
+                        TAG,
+                        "Запрос (~$requestTokens токенов) превышает бюджет " +
+                            "(${settings.contextCompressionTokens}) — отправляем как есть."
+                    )
+                }
             }
 
             suspend fun persistStreamingText(force: Boolean) {
@@ -973,7 +1069,34 @@ class AgentOrchestratorImpl @Inject constructor(
                 // Execute the batch FIRST, so the anti-loop guard below compares the OBSERVABLE
                 // RESULT (progress), not just the call: a changing result (on↔off, counter, sensor
                 // data) is legitimate repetition, not a stuck loop (BUG-045).
+                //
+                // Pure read-only batches (ToolConcurrency allowlist, at least 2 calls) run in
+                // parallel chunks, preserving result order. If ANY result asks for a permission,
+                // the whole batch falls back to the sequential path below (safe: all calls are
+                // reads, so re-running them has no side effects) and the usual permission gate
+                // handles it.
                 val results = arrayOfNulls<ToolResult>(pendingToolCalls.size)
+                var precomputed: Array<ToolResult?>? = null
+                if (!state.cancelRequested &&
+                    ToolConcurrency.canRunBatchInParallel(pendingToolCalls.map { it.name }, filesAllowed)
+                ) {
+                    val parallel = try {
+                        coroutineScope {
+                            pendingToolCalls.map { call -> async { executeToolCall(call) } }.awaitAll()
+                        }
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.w(TAG, "Параллельный батч не удался — выполняю последовательно", e)
+                        null
+                    }
+                    if (parallel != null && parallel.none {
+                            it.output.startsWith(PERMISSION_REQUIRED_PREFIX)
+                        }
+                    ) {
+                        precomputed = parallel.toTypedArray()
+                    }
+                }
                 for ((idx, call) in pendingToolCalls.withIndex()) {
                     if (state.cancelRequested) {
                         working = working + deniedToolResult(call, "Выполнение отменено пользователем.")
@@ -1000,29 +1123,14 @@ class AgentOrchestratorImpl @Inject constructor(
                             toolSteps = it.toolSteps + ToolStep(
                                 id = stepId,
                                 tool = call.name,
-                                state = ToolActivityState.RUNNING
+                                state = ToolActivityState.RUNNING,
+                                dangerous = call.name in dangerousNames
                             )
                         )
                     }
-                    // Hard cap on ONE tool call. A tool can park forever on a suspension whose
-                    // completion never arrives (e.g. a WebView `evaluateJavascript` callback that is
-                    // never delivered); without this bound the whole turn hangs with `isStreaming=1`
-                    // and NO watchdog ever fires, because both watchdogs only cover the LLM stream.
-                    // Timing out here yields an honest failure result and lets the loop finish.
-                    var result = try {
-                        withTimeout(TOOL_EXEC_TIMEOUT_MS) {
-                            toolRegistry.execute(call.name, call.arguments)
-                        }
-                    } catch (e: TimeoutCancellationException) {
-                        Log.w(TAG, "Tool ${call.name} did not finish in ${TOOL_EXEC_TIMEOUT_MS / 1000}s — aborted")
-                        ToolResult(
-                            false,
-                            "Инструмент «${call.name}» не завершился за ${TOOL_EXEC_TIMEOUT_MS / 1000} секунд " +
-                                "и был прерван. Действие НЕ выполнено — повторите попытку позже."
-                        )
-                    } finally {
-                        state.noteProgress()
-                    }
+                    // Per-tool hard cap, dangerous-tool policy for restricted runs, and one
+                    // automatic retry for transient read-only failures (see executeToolCall).
+                    var result = precomputed?.get(idx) ?: executeToolCall(call)
                     val permission = result.output.removePrefix(PERMISSION_REQUIRED_PREFIX)
                     if (permission != result.output && permission.isNotBlank()) {
                         state.statusFlow.update {
@@ -1032,11 +1140,12 @@ class AgentOrchestratorImpl @Inject constructor(
                             )
                         }
                         val gate = state.permissionGate.open()
+                        // Wait for the user's answer without a short timeout: a 60 s auto-cancel
+                        // used to kill the whole turn whenever the user stepped away from the
+                        // prompt. The wait ends on grant, deny, or an explicit run cancellation
+                        // (cancel(chatId) cancels this coroutine, so `gate.await()` unwinds).
                         val granted = try {
-                            withTimeout(GATE_TIMEOUT_MS) { gate.await() }
-                        } catch (e: TimeoutCancellationException) {
-                            state.cancelRequested = true
-                            false
+                            gate.await()
                         } finally {
                             state.permissionGate.clear(gate)
                             state.noteProgress()
@@ -1047,26 +1156,7 @@ class AgentOrchestratorImpl @Inject constructor(
                             }
                         }
                         result = if (granted) {
-                            // The retry after a granted permission needs the SAME hard cap as the
-                            // first attempt: without it a tool that hangs (unbounded `.first{...}`,
-                            // lost callback) keeps the turn — and the composer — stuck forever,
-                            // because the watchdog cannot interrupt a coroutine parked in a tool.
-                            try {
-                                withTimeout(TOOL_EXEC_TIMEOUT_MS) {
-                                    toolRegistry.execute(call.name, call.arguments)
-                                }
-                            } catch (e: TimeoutCancellationException) {
-                                Log.w(TAG, "Tool ${call.name} (after permission) did not finish in " +
-                                    "${TOOL_EXEC_TIMEOUT_MS / 1000}s — aborted")
-                                ToolResult(
-                                    false,
-                                    "Инструмент «${call.name}» не завершился за " +
-                                        "${TOOL_EXEC_TIMEOUT_MS / 1000} секунд после выдачи разрешения " +
-                                        "и был прерван. Действие НЕ выполнено."
-                                )
-                            } finally {
-                                state.noteProgress()
-                            }
+                            executeToolCall(call)
                         } else {
                             ToolResult(false, "Отказано в разрешении: $permission")
                         }
@@ -1098,23 +1188,60 @@ class AgentOrchestratorImpl @Inject constructor(
                     if (result.success && FalseSuccessGuard.isDestructiveTool(call.name)) {
                         destructiveToolConfirmed = true
                     }
+                    // `tool_search` discovered tool names: add their full schemas to the request
+                    // for the FOLLOWING iterations, so the model calls them with real parameters
+                    // instead of guessing from a one-line description.
+                    if (call.name == "tool_search" && result.discoveredTools.isNotEmpty()) {
+                        val catalogByName = runCatching {
+                            toolRegistry.definitions(settings.language).associateBy { it.name }
+                        }.getOrDefault(emptyMap())
+                        var addedAny = false
+                        for (name in result.discoveredTools) {
+                            if (runTools.none { it.name == name }) {
+                                catalogByName[name]?.let {
+                                    runTools += it
+                                    addedAny = true
+                                }
+                            }
+                        }
+                        if (addedAny) {
+                            toolsTokenEstimate = LlmTokenEstimator.estimate(runTools)
+                        }
+                    }
+                    // A tool may return a transient image (e.g. `screen_understand`) … handled below.
                     // The full output is persisted for the user log, but only a bounded copy is fed
-                    // back into the working history — a huge file/page dump would otherwise consume
-                    // the whole context window (with an honest "вывод усечён" marker).
+                    // back into the working history. When truncation is needed, the FULL text is
+                    // saved under the tool storage root and the marker points at it, so the model can
+                    // read slices with files_read/files_grep instead of losing the tail.
+                    val modelBody = if (repeatCalls.isExactRepeat(call.name, call.arguments, result.output)) {
+                        // Same tool + same args + same output: the hint was already given and
+                        // ignored, so repeating it only fills the window (TOOLS_TASKS §3).
+                        REPEAT_CALL_NOTICE
+                    } else {
+                        val savedPath = if (result.output.length > ToolOutputLimiter.MAX_CHARS) {
+                            val root = runCatching { context.effectiveToolRoot() }.getOrNull()
+                            if (root != null) {
+                                withContext(Dispatchers.IO) {
+                                    ToolOutputStore.save(root, call.name, result.output, System.currentTimeMillis())
+                                }
+                            } else {
+                                null
+                            }
+                        } else {
+                            null
+                        }
+                        ToolOutputLimiter.limit(result.output, savedPath)
+                    }
+                    val issue = if (result.success) {
+                        null
+                    } else {
+                        ToolErrorClassifier.classify(call.name, result.output)
+                    }
                     working = working + LlmMessage(
                         role = "tool",
-                        // `exit 0` / `exit 1` first, then the bounded body: the model must be able to
-                        // tell success from failure without guessing from prose (TOOLS_TASKS §1).
-                        content = ToolResultEnvelope.wrap(
-                            result.success,
-                            if (repeatCalls.isExactRepeat(call.name, call.arguments, result.output)) {
-                                // Same tool + same args + same output: the hint was already given and
-                                // ignored, so repeating it only fills the window (TOOLS_TASKS §3).
-                                REPEAT_CALL_NOTICE
-                            } else {
-                                ToolOutputLimiter.limit(result.output)
-                            }
-                        ),
+                        // `exit 0` / `exit 1 [kind=… retryable=…]` first, then the bounded body: the
+                        // model can tell success from failure and WHY without guessing from prose.
+                        content = ToolResultEnvelope.wrapDetailed(result.success, modelBody, issue),
                         toolCallId = call.id
                     )
                     // A tool may return a transient image (e.g. `screen_understand`). Feed it to the
@@ -1354,7 +1481,14 @@ class AgentOrchestratorImpl @Inject constructor(
         // RunLifecyclePolicy cap, and the per-completion LLM timeout remain the real anti-runaway
         // bounds, so a larger iteration budget does not allow an unbounded turn.
         private const val MAX_ITERATIONS = 500
-        private const val GATE_TIMEOUT_MS = 60_000L
+        /** Delay before the single automatic retry of a transient read-only failure. */
+        private const val TRANSIENT_RETRY_DELAY_MS = 300L
+
+        /** Honest refusal for a dangerous tool inside an event-triggered/restricted run. */
+        private fun dangerousBlockedMessage(toolName: String): String =
+            "Инструмент «$toolName» НЕ выполнен: этот запуск инициирован внешним событием " +
+                "(автоматизация), поэтому потенциально опасные действия в нём запрещены. " +
+                "Попросите пользователя подтвердить действие в обычном чате."
 
         /**
          * Short body for an exact repeated call (same tool, same arguments, same result). It states
@@ -1363,8 +1497,8 @@ class AgentOrchestratorImpl @Inject constructor(
         private const val REPEAT_CALL_NOTICE =
             "Повтор: этот вызов с теми же аргументами уже вернул ровно этот результат в этом ходу. " +
                 "Результат не изменится — не повторяй его, измени аргументы или выбери другой инструмент."
-        // Hard wall-clock cap for ONE tool execution (4 min), so no tool can hang a turn forever.
-        private const val TOOL_EXEC_TIMEOUT_MS = 240_000L
+        // Per-tool hard wall-clock caps live in `ToolTimeouts` (fast reads 60 s, default 4 min,
+        // long media/document/network jobs 10 min).
         // Overall wall-clock backstop for ONE LLM completion lives at the top of this file as the
         // test-visible `LLM_COMPLETION_CAP_MS` (3_660_000 ms, derived from LlmTimeouts).
         // Assistant text is persisted at most this often while streaming (final content is always

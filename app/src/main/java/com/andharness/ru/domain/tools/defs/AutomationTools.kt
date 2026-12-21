@@ -88,6 +88,22 @@ internal object AutomationTools {
             },
         ),
         Tool(
+            name = "automation_rule_test",
+            description = "Проверить правило автоматизации без запуска действия: валидность конфигурации, " +
+                "доступность нужных датчиков и разрешений, честное предупреждение о триггере " +
+                "(работает только при живом процессе / неточное время / не выдан доступ). Без id " +
+                "проверяет все включённые правила. Ничего не выполняет и не меняет.",
+            parameters = buildJsonObject {
+                put("type", "object")
+                putJsonObject("properties") {
+                    putJsonObject("id") {
+                        put("type", "string")
+                        put("description", "ID правила из automation_rule_list (необязательно; без него — все включённые)")
+                    }
+                }
+            },
+        ),
+        Tool(
             name = "automation_rule_toggle",
             description = "Включить или выключить правило автоматизации по id (см. automation_rule_list), не удаляя его. Для выключения/включения time-правила перепланируется.",
             parameters = buildJsonObject {

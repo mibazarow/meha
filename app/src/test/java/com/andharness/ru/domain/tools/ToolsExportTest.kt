@@ -111,6 +111,6 @@ class ToolsExportTest {
     }
 
     private companion object {
-        const val EXPECTED_TOOL_COUNT = 546
+        const val EXPECTED_TOOL_COUNT = 550
     }
 }
