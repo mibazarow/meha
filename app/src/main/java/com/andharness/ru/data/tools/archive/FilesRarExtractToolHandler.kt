@@ -11,7 +11,7 @@ import java.io.FileOutputStream
 /**
  * `files_rar_extract`: extracts a RAR archive into a destination directory (read-only format),
  * guarding against zip/tar-slip, oversized "archive bombs", and rolling back exactly the files/dirs
- * it created on failure.
+ * it created on failure (shared shell: [ArchiveExtractRunner]).
  *
  * junrar reference (artifactId com.github.junrar:junrar, read-only RAR extraction):
  * - Archive — https://github.com/junrar/junrar (v7.5.5: Archive(File), getFileHeaders(),
@@ -28,25 +28,8 @@ internal class FilesRarExtractToolHandler(
 
     override val name = "files_rar_extract"
 
-    override suspend fun execute(arguments: JsonObject): ToolResult {
-        // Files/dirs this call actually created, so a breach or I/O error can roll back
-        // only our own output and never a pre-existing tree.
-        val createdFiles = mutableListOf<File>()
-        val createdDirs = mutableListOf<File>()
-        return try {
-            val source = File(support.path(arguments, "source"))
-            if (!source.isFile) return ToolResult(false, "Не файл: ${source.name}.")
-            val destDir = File(support.path(arguments, "destination"))
-            destDir.mkdirs()
-            if (!destDir.isDirectory) {
-                return ToolResult(
-                    false,
-                    "Не удалось создать каталог назначения: ${destDir.absolutePath}."
-                )
-            }
-            val destCanon = destDir.canonicalPath
-            val destPrefix = destCanon + File.separator
-
+    override suspend fun execute(arguments: JsonObject): ToolResult =
+        ArchiveExtractRunner.run(support, arguments, formatLabel = "RAR") { source, destDir, destCanon, destPrefix, createdFiles, createdDirs ->
             var count = 0
             var skipped = 0
             var processed = 0
@@ -97,29 +80,6 @@ internal class FilesRarExtractToolHandler(
                     count++
                 }
             }
-
-            if (count == 0) {
-                support.cleanupPartial(createdFiles, createdDirs)
-                ToolResult(false, "Архив пуст или не содержит файлов.")
-            } else {
-                val skippedNote =
-                    if (skipped > 0) " Пропущено небезопасных записей: $skipped." else ""
-                ToolResult(true, "Распаковано $count файлов в ${destDir.absolutePath}.$skippedNote")
-            }
-        } catch (e: Exception) {
-            support.cleanupPartial(createdFiles, createdDirs)
-            ToolResult(
-                false,
-                "Ошибка распаковки RAR: ${e.message ?: e::class.simpleName}. " +
-                    "Частично распакованные файлы удалены."
-            )
-        } catch (e: LinkageError) {
-            support.cleanupPartial(createdFiles, createdDirs)
-            ToolResult(
-                false,
-                "Ошибка распаковки RAR: отсутствует зависимость среды выполнения " +
-                    "(${e.message ?: e::class.simpleName}). Частично распакованные файлы удалены."
-            )
+            ArchiveExtractCounts(count = count, skipped = skipped)
         }
-    }
 }

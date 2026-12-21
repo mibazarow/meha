@@ -68,9 +68,9 @@ internal fun SettingsUpdatesSection(
             accentColor = if (lightTheme) Color.Black else null,
             leadingIconContainerColor = if (lightTheme) BrandGold else null,
         )
-        if (state.updateStatusText != null) {
+        state.updateStatusText?.let { statusText ->
             Text(
-                text = state.updateStatusText!!,
+                text = statusText,
                 style = MaterialTheme.typography.bodySmall,
                 color = if (state.updateStatusIsError) {
                     scheme.error

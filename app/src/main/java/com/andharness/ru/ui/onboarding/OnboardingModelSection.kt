@@ -145,9 +145,10 @@ internal fun OnboardingModelSection(
             }
         }
 
+        val modelsError = state.modelsError
         when {
-            state.modelsError != null -> Text(
-                text = state.modelsError!!,
+            modelsError != null -> Text(
+                text = modelsError,
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -159,9 +160,9 @@ internal fun OnboardingModelSection(
                 SettingsHelperText(stringResource(R.string.settings_llm_models_unavailable))
         }
 
-        if (state.error != null) {
+        state.error?.let { error ->
             Text(
-                text = state.error!!,
+                text = error,
                 color = MaterialTheme.colorScheme.error,
                 style = MaterialTheme.typography.bodySmall
             )

@@ -33,8 +33,11 @@ internal object ImageEditCommon {
     /** A decoded bitmap together with whether the source was downsampled to fit [MAX_EDIT_SIDE]. */
     class Decoded(val bitmap: Bitmap, val downscaled: Boolean)
 
-    /** A resolved [file] or the [error] message to return to the model. */
-    class Resolved(val file: File?, val error: String?)
+    /** A resolved [file] or the failure [message] to return to the model. */
+    sealed interface Resolved {
+        class Ok(val file: File) : Resolved
+        class Err(val message: String) : Resolved
+    }
 
     /**
      * Decodes [file] bounds-first, doubling `inSampleSize` until the larger side fits [maxSide].
@@ -67,12 +70,12 @@ internal object ImageEditCommon {
         val file = try {
             io.resolveMediaPath(raw)
         } catch (e: IllegalArgumentException) {
-            return Resolved(null, e.message ?: "Некорректный путь источника.")
+            return Resolved.Err(e.message ?: "Некорректный путь источника.")
         }
         if (!file.exists() || !file.isFile) {
-            return Resolved(null, "Файл не найден: «${file.name}».")
+            return Resolved.Err("Файл не найден: «${file.name}».")
         }
-        return Resolved(file, null)
+        return Resolved.Ok(file)
     }
 
     /**
@@ -84,19 +87,18 @@ internal object ImageEditCommon {
         val file = try {
             io.resolveMediaPath(raw)
         } catch (e: IllegalArgumentException) {
-            return Resolved(null, e.message ?: "Некорректный путь назначения.")
+            return Resolved.Err(e.message ?: "Некорректный путь назначения.")
         }
         if (file.exists()) {
-            return Resolved(
-                null,
-                "Файл назначения уже существует: «${file.absolutePath}». Перезапись запрещена.",
+            return Resolved.Err(
+                "Файл назначения уже существует: «${file.absolutePath}». Перезапись запрещена."
             )
         }
         val parent = file.parentFile
         if (parent == null || (!parent.exists() && !parent.mkdirs())) {
-            return Resolved(null, "Не удалось создать каталог для «${file.absolutePath}».")
+            return Resolved.Err("Не удалось создать каталог для «${file.absolutePath}».")
         }
-        return Resolved(file, null)
+        return Resolved.Ok(file)
     }
 
     /** Encoder picked from the destination extension; PNG (lossless) when unknown. */

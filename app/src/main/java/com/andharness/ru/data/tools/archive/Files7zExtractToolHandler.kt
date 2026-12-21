@@ -9,7 +9,7 @@ import java.io.File
 /**
  * `files_7z_extract`: extracts a 7z archive into a destination directory, guarding against
  * zip/tar-slip, oversized "archive bombs", and rolling back exactly the files/dirs it created on
- * failure.
+ * failure (shared shell: [ArchiveExtractRunner]).
  *
  * Apache Commons Compress reference (artifactId org.apache.commons:commons-compress):
  * - SevenZFile (7z reading) —
@@ -23,25 +23,8 @@ internal class Files7zExtractToolHandler(
 
     override val name = "files_7z_extract"
 
-    override suspend fun execute(arguments: JsonObject): ToolResult {
-        // Files/dirs this call actually created, so a breach or I/O error can roll back
-        // only our own output and never a pre-existing tree.
-        val createdFiles = mutableListOf<File>()
-        val createdDirs = mutableListOf<File>()
-        return try {
-            val source = File(support.path(arguments, "source"))
-            if (!source.isFile) return ToolResult(false, "Не файл: ${source.name}.")
-            val destDir = File(support.path(arguments, "destination"))
-            destDir.mkdirs()
-            if (!destDir.isDirectory) {
-                return ToolResult(
-                    false,
-                    "Не удалось создать каталог назначения: ${destDir.absolutePath}."
-                )
-            }
-            val destCanon = destDir.canonicalPath
-            val destPrefix = destCanon + File.separator
-
+    override suspend fun execute(arguments: JsonObject): ToolResult =
+        ArchiveExtractRunner.run(support, arguments, formatLabel = "7z") { source, destDir, destCanon, destPrefix, createdFiles, createdDirs ->
             var count = 0
             var skipped = 0
             var processed = 0
@@ -100,29 +83,6 @@ internal class Files7zExtractToolHandler(
                     }
                 }
             }
-
-            if (count == 0) {
-                support.cleanupPartial(createdFiles, createdDirs)
-                ToolResult(false, "Архив пуст или не содержит файлов.")
-            } else {
-                val skippedNote =
-                    if (skipped > 0) " Пропущено небезопасных записей: $skipped." else ""
-                ToolResult(true, "Распаковано $count файлов в ${destDir.absolutePath}.$skippedNote")
-            }
-        } catch (e: Exception) {
-            support.cleanupPartial(createdFiles, createdDirs)
-            ToolResult(
-                false,
-                "Ошибка распаковки 7z: ${e.message ?: e::class.simpleName}. " +
-                    "Частично распакованные файлы удалены."
-            )
-        } catch (e: LinkageError) {
-            support.cleanupPartial(createdFiles, createdDirs)
-            ToolResult(
-                false,
-                "Ошибка распаковки 7z: отсутствует зависимость среды выполнения " +
-                    "(${e.message ?: e::class.simpleName}). Частично распакованные файлы удалены."
-            )
+            ArchiveExtractCounts(count = count, skipped = skipped)
         }
-    }
 }

@@ -46,15 +46,17 @@ internal class ImageSvgRenderToolHandler(
             return@withContext ToolResult(false, "Укажи только одно: src или asset.")
         }
 
-        val destResolved = ImageEditCommon.prepareDestination(io, arguments, "dest")
-        destResolved.error?.let { return@withContext ToolResult(false, it) }
-        val dest = destResolved.file!!
+        val dest = when (val destResolved = ImageEditCommon.prepareDestination(io, arguments, "dest")) {
+            is ImageEditCommon.Resolved.Err -> return@withContext ToolResult(false, destResolved.message)
+            is ImageEditCommon.Resolved.Ok -> destResolved.file
+        }
 
         var sourceFile: File? = null
         if (srcArg != null) {
-            val resolved = ImageEditCommon.resolveSource(io, arguments, "src")
-            resolved.error?.let { return@withContext ToolResult(false, it) }
-            val resolvedFile = resolved.file!!
+            val resolvedFile = when (val resolved = ImageEditCommon.resolveSource(io, arguments, "src")) {
+                is ImageEditCommon.Resolved.Err -> return@withContext ToolResult(false, resolved.message)
+                is ImageEditCommon.Resolved.Ok -> resolved.file
+            }
             sourceFile = resolvedFile
             if (!resolvedFile.extension.equals("svg", ignoreCase = true)) {
                 return@withContext ToolResult(false, "Файл источника не SVG: «${resolvedFile.name}».")

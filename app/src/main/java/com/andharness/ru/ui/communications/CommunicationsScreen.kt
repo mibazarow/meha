@@ -21,16 +21,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
@@ -54,11 +50,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.andharness.ru.R
 import com.andharness.ru.domain.communications.Recording
 import com.andharness.ru.domain.communications.TranscriptStatus
+import com.andharness.ru.ui.components.AppSearchField
 import com.andharness.ru.ui.components.CenterMessage
-import com.andharness.ru.ui.components.searchFieldColors
 import com.andharness.ru.ui.components.EnterAnimationTracker
-import com.andharness.ru.ui.components.enterAnimation
 import com.andharness.ru.ui.components.InternalTopBar
+import com.andharness.ru.ui.components.enterAnimation
 import com.andharness.ru.ui.settings.SettingsHelperText
 import com.andharness.ru.ui.settings.SettingsSection
 
@@ -143,36 +139,13 @@ fun CommunicationsScreen(
                 SettingsHelperText(stringResource(R.string.comm_intro))
             }
 
-            OutlinedTextField(
-                shape = MaterialTheme.shapes.extraSmall,
-                value = state.query,
-                onValueChange = viewModel::onQueryChange,
-                label = { Text(stringResource(R.string.comm_search_label)) },
-                supportingText = {
-                    Text(stringResource(R.string.comm_search_support))
-                },
-                singleLine = true,
-                leadingIcon = {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                trailingIcon = {
-                    if (state.query.isNotEmpty()) {
-                        IconButton(onClick = { viewModel.onQueryChange("") }) {
-                            Icon(
-                                imageVector = Icons.Filled.Clear,
-                                contentDescription = stringResource(R.string.comm_search_clear),
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                },
-                colors = searchFieldColors(),
+            AppSearchField(
+                query = state.query,
+                onQueryChange = viewModel::onQueryChange,
+                label = stringResource(R.string.comm_search_label),
+                clearDescription = stringResource(R.string.comm_search_clear),
+                supportingText = stringResource(R.string.comm_search_support),
                 modifier = Modifier
-                    .fillMaxWidth()
                     .padding(horizontal = 16.dp, vertical = 4.dp)
                     .enterAnimation(index = 1, tracker = rowTracker, itemKey = "comms_search")
             )

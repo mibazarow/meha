@@ -128,7 +128,7 @@ internal class OfficeConvertToolHandler(
                     if (backupNote != null) "\n$backupNote" else ""
             )
         } catch (e: Exception) {
-            val restored = if (backupOwned && destination != null) io.restoreBackup(destination!!) else false
+            val restored = if (backupOwned && destination != null) io.restoreBackup(destination) else false
             val suffix = if (restored) " Файл восстановлен из резервной копии." else ""
             ToolResult(false, "Ошибка при конвертации: ${e.message}$suffix")
         }

@@ -110,7 +110,7 @@ internal class FilesWriteToolHandler(
             "Записано ${bytes.size} байт." + if (backupNote != null) " $backupNote" else ""
         )
         } catch (e: Exception) {
-            val restored = if (backupOwned && target != null) backups.restoreBackup(target!!) else false
+            val restored = if (backupOwned && target != null) backups.restoreBackup(target) else false
             val suffix = if (restored) " Исходный файл восстановлен из резервной копии." else ""
             ToolResult(false, "Ошибка: ${e.message}$suffix")
         }

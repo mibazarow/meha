@@ -64,9 +64,6 @@ const val AppStaggerStepMillis: Int = AppDurationFastMillis
 /** Strong ease-out for UI entrances and feedback: cubic-bezier(0.23, 1, 0.32, 1). */
 val AppEasingOut: Easing = CubicBezierEasing(0.23f, 1f, 0.32f, 1f)
 
-/** Strong ease-in-out for on-screen movement: cubic-bezier(0.77, 0, 0.175, 1). */
-val AppEasingInOut: Easing = CubicBezierEasing(0.77f, 0f, 0.175f, 1f)
-
 /**
  * Верхняя граница индекса каскада. В HTML задержка задаётся только для первых 6 элементов
  * (`:nth-child(n + 6)` → 3 шага, `04-chat.html:90-94` → 5 шагов, `09-db-viewer.html:193-198`

@@ -3,13 +3,11 @@ package com.andharness.ru.data.tools.documents
 import com.andharness.ru.domain.agent.ToolResult
 import com.andharness.ru.domain.documents.PdfToolOptions
 import com.andharness.ru.domain.tools.ToolHandler
-import com.tom_roush.pdfbox.pdmodel.PDDocument
 import com.tom_roush.pdfbox.pdmodel.PDPageContentStream
 import com.tom_roush.pdfbox.pdmodel.common.PDRectangle
 import com.tom_roush.pdfbox.pdmodel.graphics.state.PDExtendedGraphicsState
 import com.tom_roush.pdfbox.util.Matrix
 import kotlinx.serialization.json.JsonObject
-import java.io.File
 
 /**
  * `pdf_watermark`: draws a text watermark over existing pages and writes a NEW PDF. The watermark is
@@ -20,7 +18,8 @@ import java.io.File
  * Options: `text` (required), optional `pages` (1-based range, default all), `opacity` (0..1,
  * default [PdfToolOptions.DEFAULT_WATERMARK_OPACITY]), `font_size` (points),
  * `angle` (degrees, counter-clockwise, default 45) and `color` (`#rrggbb`, `#rgb` or `r,g,b`).
- * The embedded Unicode font is used so Cyrillic watermarks stay readable.
+ * The embedded Unicode font is used so Cyrillic watermarks stay readable. The safe temp-file /
+ * verification / commit pipeline is shared with `pdf_rotate` via [PdfPageRewrite].
  *
  * References:
  * - PdfBox-Android `PDPageContentStream` (APPEND mode / `setTextMatrix` / `setGraphicsStateParameters`) —
@@ -59,33 +58,14 @@ internal class PdfWatermarkToolHandler(
             val angle = io.intArgument(arguments, "angle") ?: PdfToolOptions.DEFAULT_WATERMARK_ANGLE
             val overwrite = io.booleanArgument(arguments, "overwrite")
 
-            val source = when (val resolved = io.resolvePdfSource(rawSource)) {
-                is PdfSource.Failure -> return ToolResult(false, resolved.message)
-                is PdfSource.Ok -> resolved
-            }
-            val rawPages = io.stringArgument(arguments, "pages")
-            val range = if (rawPages == null) {
-                1..source.pages
-            } else {
-                io.parsePageRange(rawPages, source.pages)
-                    ?: return ToolResult(
-                        false,
-                        "Некорректный диапазон страниц «$rawPages»: в документе ${source.pages} стр."
-                    )
-            }
-
-            val file = when (val resolved = io.resolveDestination(rawDestination, overwrite)) {
-                is Destination.Failure -> return ToolResult(false, resolved.message)
-                is Destination.Ok -> resolved.file
-            }
-            if (source.file.canonicalFile == file.canonicalFile) {
-                return ToolResult(false, "Файл назначения совпадает с исходным PDF: ${file.absolutePath}")
-            }
-
-            file.parentFile?.mkdirs()
-            val temp = File(file.parentFile, "${file.name}.tmp-${System.nanoTime()}")
-            try {
-                PDDocument.load(source.file).use { document ->
+            PdfPageRewrite.run(
+                io = io,
+                rawSource = rawSource,
+                rawDestination = rawDestination,
+                overwrite = overwrite,
+                rawPages = io.stringArgument(arguments, "pages"),
+                transformErrorPrefix = "Не удалось наложить водяной знак",
+                transform = { document, range, _ ->
                     val font = writer.pdfFont(document)
                     val safeText = writer.sanitizePdfText(text, font)
                     val radians = Math.toRadians(angle.toDouble())
@@ -118,38 +98,14 @@ internal class PdfWatermarkToolHandler(
                             stream.restoreGraphicsState()
                         }
                     }
-                    document.save(temp)
+                },
+                successMessage = { file, range, source, backupNote ->
+                    "Водяной знак наложен: ${file.absolutePath}\n" +
+                        "Страницы: ${range.first}-${range.last} из ${source.pages}\n" +
+                        "Прозрачность: $opacity, размер: ${fontSize.toInt()} пт\n" +
+                        "Размер файла: ${DocumentSupport.formatBytes(file.length())}" +
+                        if (backupNote != null) "\n$backupNote" else ""
                 }
-            } catch (e: Exception) {
-                temp.delete()
-                return ToolResult(false, "Не удалось наложить водяной знак: ${e.message}")
-            }
-
-            val actualPages = try {
-                PDDocument.load(temp).use { it.numberOfPages }
-            } catch (e: Exception) {
-                temp.delete()
-                return ToolResult(false, "Не удалось открыть созданный PDF для проверки: ${e.message}")
-            }
-            if (actualPages != source.pages) {
-                temp.delete()
-                return ToolResult(
-                    false,
-                    "Проверка после записи не пройдена: страниц $actualPages, ожидалось " +
-                        "${source.pages}. Файл не создан, исходный PDF не изменён."
-                )
-            }
-
-            val commitError = io.commitTemp(temp, file)
-            if (commitError != null) return ToolResult(false, commitError)
-            val backupNote = io.cleanupBackup(file)
-            ToolResult(
-                true,
-                "Водяной знак наложен: ${file.absolutePath}\n" +
-                    "Страницы: ${range.first}-${range.last} из ${source.pages}\n" +
-                    "Прозрачность: $opacity, размер: ${fontSize.toInt()} пт\n" +
-                    "Размер файла: ${DocumentSupport.formatBytes(file.length())}" +
-                    if (backupNote != null) "\n$backupNote" else ""
             )
         } catch (e: Exception) {
             ToolResult(false, "Ошибка при наложении водяного знака: ${e.message}")

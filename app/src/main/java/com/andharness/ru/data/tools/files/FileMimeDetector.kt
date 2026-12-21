@@ -137,6 +137,8 @@ internal object FileMimeDetector {
 
     /** Returns the MIME and evidence when a signature matches the [header], otherwise `null`. */
     private fun magicMime(header: ByteArray): Pair<String, String>? {
+        val riff = header.riffMime()
+        val ftyp = header.ftypMime()
         return when {
             header.startsWith(PNG) -> "image/png" to "signature PNG"
             header.startsWith(JPEG) -> "image/jpeg" to "signature JPEG"
@@ -157,8 +159,8 @@ internal object FileMimeDetector {
             header.startsWith(FLAC) -> "audio/flac" to "signature FLAC"
             header.startsWith(OGG) -> "audio/ogg" to "signature OggS"
             header.startsWith(ID3) -> "audio/mpeg" to "signature ID3"
-            header.riffMime() != null -> header.riffMime()!! to "signature RIFF"
-            header.ftypMime() != null -> header.ftypMime()!! to "signature ISO-BMFF/MP4"
+            riff != null -> riff to "signature RIFF"
+            ftyp != null -> ftyp to "signature ISO-BMFF/MP4"
             else -> null
         }
     }

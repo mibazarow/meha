@@ -263,9 +263,9 @@ internal fun ChatComposer(
     }
 
     // §19.2/§19.4: honest status when a limit was exceeded or a file could not be read.
-    if (state.attachmentNotice != null) {
+    state.attachmentNotice?.let { notice ->
         Text(
-            text = state.attachmentNotice!!,
+            text = notice,
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.error,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 2.dp)
@@ -546,9 +546,9 @@ internal fun ChatComposer(
         }
     }
 
-    if (state.error != null) {
+    state.error?.let { error ->
         Text(
-            text = state.error!!,
+            text = error,
             color = MaterialTheme.colorScheme.error,
             style = MaterialTheme.typography.bodySmall,
             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp)

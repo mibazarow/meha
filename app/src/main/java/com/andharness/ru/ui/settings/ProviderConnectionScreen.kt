@@ -115,9 +115,9 @@ fun ProviderConnectionScreen(
                     tracker = providerTracker,
                 )
 
-                if (state.error != null) {
+                state.error?.let { error ->
                     Text(
-                        text = state.error!!,
+                        text = error,
                         color = MaterialTheme.colorScheme.error,
                     )
                 }

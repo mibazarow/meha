@@ -111,7 +111,7 @@ internal class XlsxSetCellToolHandler(
             )
         } catch (e: Exception) {
             val restored = if (backupOwned && editedFile != null) {
-                io.restoreBackup(editedFile!!)
+                io.restoreBackup(editedFile)
             } else {
                 false
             }

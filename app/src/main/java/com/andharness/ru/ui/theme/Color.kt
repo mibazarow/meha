@@ -227,40 +227,17 @@ val LightBubbleColors = BubbleColors(
     assistantBorder = Color(0xFFE5DDC9),
 )
 
-/** Assistant answer ink on the neutral bubble surface (kept for existing call sites). */
-val AssistantBubbleTextDark = Color(0xFFEEF3EE)
-val AssistantBubbleTextLight = Color(0xFF2A271D)
-
-/** Calm ink for the transient agent action line. */
-val AgentActionTextLight = Color(0xFF55604F)
-val AgentActionTextDark = Color(0xFFB4C2B7)
-
 /** Link ink inside assistant answers. */
 val ChatLinkLight = Color(0xFF1B5FA8)
 val ChatLinkDark = Color(0xFF8AB4F8)
 
 // --- Legacy fixed tokens (kept for source compatibility; used by older call sites) -----------
 
-/** Chat-list zebra band in the LIGHT theme. */
-val ChatRowZebraLight = Color(0xFFFFFBF1)
-
-/** Chat-list plain (non-banded) LIGHT row fill. */
-val ChatRowZebraPlain = Color(0xFFFFFFFF)
-
 /** Always-dark surface token. */
 val AlwaysDarkSurface = Color(0xFF131D17)
 
 /** Light ink on the always-dark surface. */
 val AlwaysDarkSurfaceInk = Color(0xFFE3EBE4)
-
-/** Ink for nav icons/labels on the always-dark bar. */
-val AlwaysDarkBarInk = Color(0xFFA7B5AA)
-
-/** Accent pill fill on the always-dark bar. */
-val AlwaysDarkBarAccent = Color(0xFF4ADB8C)
-
-/** Content colour on the always-dark accent pill. */
-val AlwaysDarkBarAccentContent = Color(0xFF00391D)
 
 /** Near-black ink on the forced-white «Обновления» card. */
 val UpdatesInkOnWhite = Color(0xFF1A1A1A)

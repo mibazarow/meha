@@ -119,6 +119,7 @@ internal fun AgentActivityTimeline(
 
     // A lone live status without any tool steps reads as a compact pill, not a full-width card.
     if (steps.isEmpty()) {
+        val liveStatus = live ?: return
         Surface(
             modifier = modifier
                 .padding(horizontal = 6.dp, vertical = 2.dp)
@@ -129,7 +130,7 @@ internal fun AgentActivityTimeline(
             border = BorderStroke(1.dp, scheme.outlineVariant.copy(alpha = 0.7f))
         ) {
             Box(modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp)) {
-                LiveStatusRow(live = live!!)
+                LiveStatusRow(live = liveStatus)
             }
         }
         return

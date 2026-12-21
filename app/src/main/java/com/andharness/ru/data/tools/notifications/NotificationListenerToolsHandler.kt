@@ -146,11 +146,13 @@ class NotificationListenerToolsHandler(
                 try {
                     val action = sbn.notification.actions?.firstOrNull { !it.remoteInputs.isNullOrEmpty() }
                         ?: return@withContext ToolResult(false, "У этого уведомления нет поля для ответа.")
-                    val remoteInput = action.remoteInputs!!.first()
+                    val remoteInput = action.remoteInputs?.firstOrNull()
+                        ?: return@withContext ToolResult(false, "У этого уведомления нет поля для ответа.")
                     val intent = Intent().addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     val bundle = Bundle().apply { putCharSequence(remoteInput.resultKey, text) }
                     RemoteInput.addResultsToIntent(arrayOf(remoteInput), intent, bundle)
-                    action.actionIntent.send(context, 0, intent)
+                    action.actionIntent?.send(context, 0, intent)
+                        ?: return@withContext ToolResult(false, "У этого уведомления нет действия для ответа.")
                     ToolResult(true, "Ответ отправлен.")
                 } catch (e: Exception) {
                     ToolResult(false, "Ошибка: ${e.message}")

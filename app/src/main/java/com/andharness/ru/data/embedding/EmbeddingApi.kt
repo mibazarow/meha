@@ -79,6 +79,10 @@ internal object EmbeddingApi {
         if (embedding.isEmpty()) return null
         val values = embedding.map { (it as? JsonPrimitive)?.floatOrNull }
         if (values.any { it == null }) return null
-        return FloatArray(values.size) { values[it]!! }
+        val result = FloatArray(values.size)
+        for (i in values.indices) {
+            result[i] = values[i] ?: return null
+        }
+        return result
     }
 }

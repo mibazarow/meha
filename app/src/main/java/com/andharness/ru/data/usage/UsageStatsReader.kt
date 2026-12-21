@@ -86,10 +86,10 @@ class UsageStatsReader @Inject constructor(
 
                 UsageEvents.Event.MOVE_TO_BACKGROUND -> {
                     val pkg = event.packageName
-                    val started = if (pkg != null) openSessions.remove(pkg) else null
-                    if (started != null) {
+                    val started = pkg?.let { openSessions.remove(it) }
+                    if (started != null && pkg != null) {
                         out += UsagePatternEvent(
-                            packageName = pkg!!,
+                            packageName = pkg,
                             startTime = started,
                             endTime = event.timeStamp,
                             kind = UsageEventKind.APP_FOREGROUND

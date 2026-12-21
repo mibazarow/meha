@@ -111,7 +111,7 @@ internal class DocxAppendToolHandler(
             )
         } catch (e: Exception) {
             val restored = if (backupOwned && target != null) {
-                io.restoreBackup(target!!)
+                io.restoreBackup(target)
             } else {
                 false
             }

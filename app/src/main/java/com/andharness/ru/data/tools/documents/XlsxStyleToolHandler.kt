@@ -113,7 +113,7 @@ internal class XlsxStyleToolHandler(
                     if (backupNote != null) "\n$backupNote" else ""
             )
         } catch (e: Exception) {
-            val restored = if (backupOwned && editedFile != null) io.restoreBackup(editedFile!!) else false
+            val restored = if (backupOwned && editedFile != null) io.restoreBackup(editedFile) else false
             val suffix = if (restored) " Файл восстановлен из резервной копии." else ""
             ToolResult(false, "Ошибка при применении стиля: ${e.message}$suffix")
         }

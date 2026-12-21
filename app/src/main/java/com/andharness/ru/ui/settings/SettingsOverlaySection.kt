@@ -41,9 +41,9 @@ internal fun SettingsOverlaySection(
                 stringResource(R.string.settings_overlay_not_granted)
             }
         )
-        if (state.overlayPermissionMessage != null) {
+        state.overlayPermissionMessage?.let { message ->
             Text(
-                text = state.overlayPermissionMessage!!,
+                text = message,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )

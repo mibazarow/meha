@@ -557,7 +557,7 @@ object TriggerConfigs {
         }
         if (aboveRaw == null && belowRaw == null) return null
         if (aboveRaw != null && belowRaw != null) return null
-        val bpm = (aboveRaw ?: belowRaw)!!.toIntOrNull() ?: return null
+        val bpm = (aboveRaw ?: belowRaw)?.toIntOrNull() ?: return null
         if (bpm !in MIN_HEART_RATE_BPM..MAX_HEART_RATE_BPM) return null
 
         val dwellRaw = params["dwell_sec"] ?: params["dwell"]

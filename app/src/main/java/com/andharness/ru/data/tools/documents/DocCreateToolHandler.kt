@@ -116,7 +116,7 @@ internal class DocCreateToolHandler(
             )
         } catch (e: Exception) {
             val restored = if (backupOwned && createdFile != null) {
-                io.restoreBackup(createdFile!!)
+                io.restoreBackup(createdFile)
             } else {
                 false
             }

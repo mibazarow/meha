@@ -253,9 +253,10 @@ internal fun SettingsModelSection(
                 )
             }
         }
-        if (state.modelsError != null) {
+        val modelsError = state.modelsError
+        if (modelsError != null) {
             Text(
-                text = state.modelsError!!,
+                text = modelsError,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )

@@ -31,12 +31,14 @@ internal class ImageRotateToolHandler(private val io: MediaPathIo) : ToolHandler
         var source: Bitmap? = null
         var result: Bitmap? = null
         try {
-            val srcResolved = ImageEditCommon.resolveSource(io, arguments, "src")
-            srcResolved.error?.let { return@withContext ToolResult(false, it) }
-            val src = srcResolved.file!!
-            val destResolved = ImageEditCommon.prepareDestination(io, arguments, "dest")
-            destResolved.error?.let { return@withContext ToolResult(false, it) }
-            val dest = destResolved.file!!
+            val src = when (val srcResolved = ImageEditCommon.resolveSource(io, arguments, "src")) {
+                is ImageEditCommon.Resolved.Err -> return@withContext ToolResult(false, srcResolved.message)
+                is ImageEditCommon.Resolved.Ok -> srcResolved.file
+            }
+            val dest = when (val destResolved = ImageEditCommon.prepareDestination(io, arguments, "dest")) {
+                is ImageEditCommon.Resolved.Err -> return@withContext ToolResult(false, destResolved.message)
+                is ImageEditCommon.Resolved.Ok -> destResolved.file
+            }
 
             val angle = try {
                 ImageEditParsing.optInt(arguments, "angle") ?: 0

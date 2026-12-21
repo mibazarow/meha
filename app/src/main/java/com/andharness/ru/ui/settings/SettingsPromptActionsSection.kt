@@ -40,9 +40,9 @@ internal fun SettingsPromptActionsSection(
             itemKey = "settings_prompt_label"
         )
     ) {
-        if (state.error != null) {
+        state.error?.let { error ->
             Text(
-                text = state.error!!,
+                text = error,
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.error
             )

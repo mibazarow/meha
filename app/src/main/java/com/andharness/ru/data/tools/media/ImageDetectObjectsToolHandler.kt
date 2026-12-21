@@ -41,9 +41,10 @@ internal class ImageDetectObjectsToolHandler(private val io: MediaPathIo) : Tool
     override val name = "image_detect_objects"
 
     override suspend fun execute(arguments: JsonObject): ToolResult = withContext(Dispatchers.IO) {
-        val resolved = ImageEditCommon.resolveSource(io, arguments, "path")
-        resolved.error?.let { return@withContext ToolResult(false, it) }
-        val src = resolved.file!!
+        val src = when (val resolved = ImageEditCommon.resolveSource(io, arguments, "path")) {
+            is ImageEditCommon.Resolved.Err -> return@withContext ToolResult(false, resolved.message)
+            is ImageEditCommon.Resolved.Ok -> resolved.file
+        }
 
         val maxResults = (try {
             ImageEditParsing.optInt(

@@ -146,7 +146,10 @@ internal class ScreenCaptureRegionToolHandler(
                 "Пользователь не дал согласие на захват экрана. Согласие запрашивается на каждую сессию.",
             )
         }
-        val resultData = activityResult.data!!
+        val resultData = activityResult.data ?: return@withContext ToolResult(
+            false,
+            "Пользователь не дал согласие на захват экрана. Согласие запрашивается на каждую сессию.",
+        )
 
         if (durationMs != null) {
             // Timed capture is a short full-screen video (the service owns the recorder).

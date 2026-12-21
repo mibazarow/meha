@@ -60,7 +60,7 @@ internal class OfficeMergeToolHandler(
             if (kinds.toSet().size != 1) {
                 return ToolResult(false, "Нельзя объединять файлы разных типов (текст/таблица/презентация).")
             }
-            val kind = kinds.first()!!
+            val kind = kinds.filterNotNull().first()
 
             val destinationRaw = io.stringArgument(arguments, "destination")
                 ?: return ToolResult(false, "Не указан путь результата (destination).")
@@ -134,7 +134,7 @@ internal class OfficeMergeToolHandler(
                     if (backupNote != null) "\n$backupNote" else ""
             )
         } catch (e: Exception) {
-            val restored = if (backupOwned && destination != null) io.restoreBackup(destination!!) else false
+            val restored = if (backupOwned && destination != null) io.restoreBackup(destination) else false
             val suffix = if (restored) " Файл восстановлен из резервной копии." else ""
             ToolResult(false, "Ошибка при объединении: ${e.message}$suffix")
         }

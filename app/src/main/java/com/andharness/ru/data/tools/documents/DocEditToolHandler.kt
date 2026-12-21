@@ -60,7 +60,7 @@ internal class DocEditToolHandler(
                 if (mode == "append") {
                     editor.buildAppendedBytes(file, format, content)
                 } else {
-                    editor.buildReplacedBytes(file, format, find!!, content)
+                    editor.buildReplacedBytes(file, format, find ?: return ToolResult(false, "Для режима replace обязателен параметр find."), content)
                 }
             } catch (e: EditException) {
                 return ToolResult(false, e.message ?: "Операция не поддерживается.")
@@ -115,7 +115,7 @@ internal class DocEditToolHandler(
             )
         } catch (e: Exception) {
             val restored = if (backupOwned && editedFile != null) {
-                io.restoreBackup(editedFile!!)
+                io.restoreBackup(editedFile)
             } else {
                 false
             }

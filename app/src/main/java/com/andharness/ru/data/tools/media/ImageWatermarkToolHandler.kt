@@ -41,12 +41,14 @@ internal class ImageWatermarkToolHandler(private val io: MediaPathIo) : ToolHand
                 return@withContext ToolResult(false, "Укажи text (текстовый знак) или image (картинку-знак).")
             }
 
-            val srcResolved = ImageEditCommon.resolveSource(io, arguments, "src")
-            srcResolved.error?.let { return@withContext ToolResult(false, it) }
-            val src = srcResolved.file!!
-            val destResolved = ImageEditCommon.prepareDestination(io, arguments, "dest")
-            destResolved.error?.let { return@withContext ToolResult(false, it) }
-            val dest = destResolved.file!!
+            val src = when (val srcResolved = ImageEditCommon.resolveSource(io, arguments, "src")) {
+                is ImageEditCommon.Resolved.Err -> return@withContext ToolResult(false, srcResolved.message)
+                is ImageEditCommon.Resolved.Ok -> srcResolved.file
+            }
+            val dest = when (val destResolved = ImageEditCommon.prepareDestination(io, arguments, "dest")) {
+                is ImageEditCommon.Resolved.Err -> return@withContext ToolResult(false, destResolved.message)
+                is ImageEditCommon.Resolved.Ok -> destResolved.file
+            }
 
             val position = ImageEditParsing.optString(arguments, "position")
             val opacity: Double
@@ -107,12 +109,17 @@ internal class ImageWatermarkToolHandler(private val io: MediaPathIo) : ToolHand
                     canvas.drawText(text, origin[0].toFloat(), (origin[1] + baselineOffset), paint)
                 }
             } else {
-                val overlayResolved = ImageEditCommon.resolveSource(io, arguments, "image")
-                overlayResolved.error?.let { return@withContext ToolResult(false, it) }
-                val decodedOverlay = ImageEditCommon.decodeCapped(overlayResolved.file!!)
+                val overlayFile = when (
+                    val overlayResolved = ImageEditCommon.resolveSource(io, arguments, "image")
+                ) {
+                    is ImageEditCommon.Resolved.Err ->
+                        return@withContext ToolResult(false, overlayResolved.message)
+                    is ImageEditCommon.Resolved.Ok -> overlayResolved.file
+                }
+                val decodedOverlay = ImageEditCommon.decodeCapped(overlayFile)
                     ?: return@withContext ToolResult(
                         false,
-                        "Не удалось декодировать картинку-знак: «${overlayResolved.file.name}».",
+                        "Не удалось декодировать картинку-знак: «${overlayFile.name}».",
                     )
                 overlay = decodedOverlay.bitmap
                 val targetWidth = (sizeArg ?: (source.width / 5).coerceAtLeast(1)).coerceAtLeast(1)

@@ -48,9 +48,10 @@ internal class ImageCollageToolHandler(private val io: MediaPathIo) : ToolHandle
                 }
                 files.add(resolved)
             }
-            val destResolved = ImageEditCommon.prepareDestination(io, arguments, "dest")
-            destResolved.error?.let { return@withContext ToolResult(false, it) }
-            val dest = destResolved.file!!
+            val dest = when (val destResolved = ImageEditCommon.prepareDestination(io, arguments, "dest")) {
+                is ImageEditCommon.Resolved.Err -> return@withContext ToolResult(false, destResolved.message)
+                is ImageEditCommon.Resolved.Ok -> destResolved.file
+            }
 
             val rowsArg: Int?
             val colsArg: Int?
