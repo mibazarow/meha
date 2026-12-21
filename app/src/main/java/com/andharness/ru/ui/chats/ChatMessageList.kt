@@ -23,7 +23,6 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.FloatingActionButtonDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SmallFloatingActionButton
 import androidx.compose.material3.Surface
@@ -32,7 +31,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
@@ -100,21 +102,49 @@ internal fun ChatMessageList(
     val yesterdayLabel = stringResource(R.string.chat_day_yesterday)
     val reversedMessages = remember(visibleMessages) { visibleMessages.reversed() }
 
-    // Auto-scroll to the newest content (bottom), but stop if the user scrolls up to read earlier
-    // messages.
+    // Auto-follow the newest content (bottom). The list tracks whether the user is at the bottom
+    // only while a scroll gesture is in progress; content updates themselves (new message, activity
+    // card, streaming bubble) must not flip the flag, because a reverse LazyColumn temporarily
+    // anchors the old item after an insertion. The voice mode always follows the newest content so
+    // its last bubble is never left hidden under/behind the tall mic panel.
+    var autoFollow by remember { mutableStateOf(true) }
+    LaunchedEffect(listState) {
+        snapshotFlow {
+            if (!listState.isScrollInProgress) {
+                null
+            } else {
+                listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0
+            }
+        }.collect { atBottom ->
+            if (atBottom != null) autoFollow = atBottom
+        }
+    }
     LaunchedEffect(
         state.messages.size,
         state.isStreaming,
         activityVisible,
         state.toolSteps.size,
-        searchScrollMessageId
+        showStreamingBubble,
+        searchScrollMessageId,
+        voiceMode
     ) {
         if (searchScrollMessageId != null) return@LaunchedEffect
+        if (voiceMode || autoFollow) {
+            // Wait for the frame that lays out the inserted item, then jump to the true bottom.
+            withFrameNanos { }
+            if (voiceMode || autoFollow) {
+                listState.scrollToItem(0)
+            }
+        }
+    }
+    LaunchedEffect(voiceMode) {
         snapshotFlow { reveal.value.toInt() to activityVisible }
             .conflate()
             .collect {
-                if (listState.firstVisibleItemIndex <= 1) {
-                    listState.animateScrollToItem(0)
+                if (voiceMode || autoFollow) {
+                    val notAtBottom = listState.firstVisibleItemIndex != 0 ||
+                        listState.firstVisibleItemScrollOffset != 0
+                    if (notAtBottom) listState.scrollToItem(0)
                 }
             }
     }
