@@ -9,8 +9,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Persisted `normalized number → chat` map plus the fallback call-log scan cursor (update.md
- * §2.2/§2.6).
+ * Persisted interception state: the per-number tracking map (`normalized number → last event`, kept
+ * for dedupe/status), the id of the single shared «Неизвестные входящие» chat, and the fallback
+ * call-log scan cursor (update.md §2.2/§2.6).
  *
  * Deliberately OUTSIDE Room: the personal-base Room schema/migration numbering belongs to Phase 4
  * (update.md §4/§6), and this phase must not consume migration numbers. [SharedPreferences] is
@@ -69,6 +70,20 @@ class NumberChatStore @Inject constructor(
         prefs.edit().putLong(KEY_LAST_SCAN, millis).apply()
     }
 
+    /**
+     * The id of the single shared «Неизвестные входящие» chat, or null when it has never been created
+     * (or the stored id is corrupt). The user may have deleted that chat; the manager re-checks it
+     * against the repository and recreates it, so a stale id here is harmless.
+     */
+    fun unknownChatId(): Long? {
+        val raw = prefs.getLong(KEY_UNKNOWN_CHAT, 0L)
+        return if (raw > 0) raw else null
+    }
+
+    fun setUnknownChatId(chatId: Long) {
+        prefs.edit().putLong(KEY_UNKNOWN_CHAT, chatId).apply()
+    }
+
     private fun decode(raw: String): TrackedNumber? = try {
         json.decodeFromString(TrackedNumber.serializer(), raw)
     } catch (e: Exception) {
@@ -82,5 +97,6 @@ class NumberChatStore @Inject constructor(
         private const val PREFS_FILE = "andharness_intercept"
         private const val KEY_PREFIX = "num_"
         private const val KEY_LAST_SCAN = "call_log_last_scan_at"
+        private const val KEY_UNKNOWN_CHAT = "unknown_incoming_chat_id"
     }
 }

@@ -32,8 +32,8 @@ import kotlinx.coroutines.launch
  *   joined with `Telephony.Sms.Intents.getMessagesFromIntent` and their bodies concatenated.
  * - **Non-abortable by design**: [abortBroadcast] is never called and the app never claims to be the
  *   default SMS app, so the user's normal SMS client still shows its notification.
- * - Unknown sender → the shared async pipeline (OSINT + auto-chat + notification) via
- *   [NumberChatManager]; unknown senders are not persisted anywhere by that pipeline.
+ * - Unknown sender → the shared async pipeline (OSINT + the single «Неизвестные входящие» chat +
+ *   notification) via [NumberChatManager].
  * - Personal base: when indexing is opted in, the sender's PHONE identity is upserted, the **full**
  *   body is written to `stored_messages` (encrypted, device-only) for later search/summaries, and the
  *   message is also recorded as an INCOMING `SMS` interaction — metadata plus a bounded gist (the

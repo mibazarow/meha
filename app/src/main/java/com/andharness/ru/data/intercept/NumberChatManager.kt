@@ -24,16 +24,18 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 /**
- * Creates and updates ONE chat per normalized **unknown** number (update.md §2.6) and notifies the
- * user with a deep link into that chat.
+ * Funnel ALL unknown-number events (calls/SMS/fallback/manual) into ONE shared chat
+ * «Неизвестные входящие» and notify the user with a deep link into that chat.
  *
  * Behaviour:
  * - "unknown" = not resolvable in the user's contacts (`ContactsContract.PhoneLookup`); the
  *   personal base from Phase 4 is not part of this phase, and this is stated in the messages;
- * - the chat is created once and reused (the `number → chatId` map lives in [NumberChatStore]);
- * - each event writes a summary message: number profile (prefix heuristic) + OSINT summary +
- *   up to 5 source links;
- * - the notification reuses [NotificationHelper] and its chat deep link;
+ * - there is exactly ONE chat for every unknown number (the id lives in [NumberChatStore]); if the
+ *   user deleted it, the next event recreates it under the same title;
+ * - each event appends a summary message: number profile (prefix heuristic) + OSINT summary +
+ *   up to 5 source links; per-number tracking entries are kept for dedupe/status;
+ * - the notification reuses [NotificationHelper] and its chat deep link; one fixed id, so a newer
+ *   event replaces the older notification instead of piling up;
  * - if interception is disabled the event is skipped with an explicit note (never silently).
  */
 @Singleton
@@ -64,8 +66,9 @@ class NumberChatManager @Inject constructor(
     }
 
     /**
-     * Resolves [rawNumber], runs OSINT (cache-first unless [force]), creates/reuses the number chat
-     * and posts the notification. Called by the `number_osint` tool with [force] = true.
+     * Resolves [rawNumber], runs OSINT (cache-first unless [force]), appends the event to the single
+     * shared «Неизвестные входящие» chat and posts the notification. Called by the `number_osint`
+     * tool with [force] = true.
      */
     suspend fun process(
         rawNumber: String,
@@ -79,7 +82,7 @@ class NumberChatManager @Inject constructor(
                 chatId = null,
                 knownContact = null,
                 osint = null,
-                note = "Номер не распознан (не телефонный номер) — авто-чат не создан, данные не выдумываны.",
+                note = "Номер не распознан (не телефонный номер) — в чат ничего не записано, данные не выдумываны.",
             )
 
         val contactName = ContactLookup.displayName(context, normalized)
@@ -89,7 +92,7 @@ class NumberChatManager @Inject constructor(
                 chatId = null,
                 knownContact = contactName,
                 osint = null,
-                note = "Номер $normalized — известный контакт «$contactName»; авто-чат не требуется.",
+                note = "Номер $normalized — известный контакт «$contactName»; в чат «$UNKNOWN_CHAT_TITLE» не пишем.",
             )
         }
 
@@ -97,8 +100,16 @@ class NumberChatManager @Inject constructor(
         val osintResult = osint.research(normalized, force)
         val existing = store.get(normalized)
         val now = System.currentTimeMillis()
-        val chatId = existing?.chatId
-            ?: chatRepository.createChat(title = contactName ?: normalized)
+
+        // ONE shared chat for all unknown numbers. The stored id may be stale (the user deleted the
+        // chat), so it is verified against the repository and recreated under the same title.
+        val storedChatId = store.unknownChatId()
+        val chatAlive = storedChatId != null && chatRepository.chatExists(storedChatId)
+        val chatId = if (storedChatId != null && chatAlive) {
+            storedChatId
+        } else {
+            chatRepository.createChat(title = UNKNOWN_CHAT_TITLE).also { store.setUnknownChatId(it) }
+        }
 
         val message = renderMessage(normalized, contactName, profile, osintResult, eventKind, detail)
         chatRepository.addMessage(chatId = chatId, role = CHAT_ROLE, content = message)
@@ -116,7 +127,7 @@ class NumberChatManager @Inject constructor(
         notifications.postDoneNotification(
             text = notificationText(normalized, contactName, osintResult, wasNew),
             chatId = chatId,
-            notificationId = notificationIdFor(normalized),
+            notificationId = NOTIFICATION_ID,
             title = "Меха: незнакомый номер",
         )
 
@@ -126,8 +137,8 @@ class NumberChatManager @Inject constructor(
             knownContact = contactName,
             osint = osintResult,
             note = buildString {
-                append(if (wasNew) "Создан чат номера" else "Обновлён чат номера")
-                append(" $normalized (chatId=$chatId). ")
+                append("Событие по номеру $normalized записано в чат «$UNKNOWN_CHAT_TITLE» (chatId=$chatId). ")
+                if (!chatAlive) append("Чата не было (новый или удалён) — создан заново. ")
                 append(if (osintResult.fromCache) "OSINT взят из кэша." else "OSINT обновлён веб-поиском.")
             },
         )
@@ -139,8 +150,14 @@ class NumberChatManager @Inject constructor(
         val roleHeld = isCallScreeningRoleHeld()
         val tracked = store.all()
         val coreRunning = WatchdogState.status.value.running
+        val chatId = store.unknownChatId()
+        val chatAlive = chatId != null && runCatching { chatRepository.chatExists(chatId) }.getOrDefault(false)
         return buildString {
-            appendLine("Авто-чат номеров: ${if (enabled) "включён" else "выключен"}.")
+            appendLine("Перехват незнакомых номеров: ${if (enabled) "включён" else "выключен"}.")
+            appendLine(
+                "Единый чат «$UNKNOWN_CHAT_TITLE»: " +
+                    (if (chatId != null && chatAlive) "существует (chatId=$chatId)" else "ещё не создан (появится при первом событии)") + "."
+            )
             appendLine(
                 "Перехват звонков: роль CALL_SCREENING ${if (roleHeld) "выдана" else "НЕ выдана — " +
                     "реальный перехват невозможен, работает только фолбэк по журналу вызовов " +
@@ -150,9 +167,9 @@ class NumberChatManager @Inject constructor(
             appendLine("Ядро (WatchdogService): ${if (coreRunning) "запущено" else "не запущено"}.")
             appendLine("Записей номеров: ${tracked.size}; в кэше OSINT: ${osintCache.all().size}.")
             if (tracked.isNotEmpty()) {
-                appendLine("Последние номера:")
+                appendLine("Последние номера (все события пишутся в чат «$UNKNOWN_CHAT_TITLE»):")
                 tracked.take(10).forEach {
-                    appendLine("  ${it.number} → чат ${it.chatId} (${it.lastEventKind})")
+                    appendLine("  ${it.number} (${it.lastEventKind}, последнее: ${it.lastEventAt})")
                 }
             }
         }.trim()
@@ -255,13 +272,15 @@ class NumberChatManager @Inject constructor(
         else -> "ручной запрос"
     }
 
-    private fun notificationIdFor(number: String): Int =
-        NOTIFICATION_ID_BASE + ((number.hashCode() and 0x7fffffff) % 100_000)
-
     companion object {
         private const val TAG = "Andharness"
         private const val CHAT_ROLE = "assistant"
-        private const val NOTIFICATION_ID_BASE = 8_000
+
+        /** One shared chat for every unknown-number event; recreated if the user deleted it. */
+        const val UNKNOWN_CHAT_TITLE = "Неизвестные входящие"
+
+        /** Fixed id: the notification is about the single chat, a newer event replaces the older one. */
+        private const val NOTIFICATION_ID = 8_000
         private const val FALLBACK_INTERVAL_MINUTES = 15L
 
         const val EVENT_CALL = "call"
@@ -270,6 +289,6 @@ class NumberChatManager @Inject constructor(
         const val EVENT_MANUAL = "manual"
 
         const val DISABLED_NOTE =
-            "Перехват выключен (auto_number_chat_toggle): событие проигнорировано, авто-чат не создан."
+            "Перехват выключен (auto_number_chat_toggle): событие проигнорировано, в чат «$UNKNOWN_CHAT_TITLE» ничего не записано."
     }
 }

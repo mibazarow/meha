@@ -18,7 +18,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import com.andharness.ru.data.tools.str
 
 /**
- * Tools for call/SMS interception + number OSINT + the per-number auto-chat (update.md §2.7/§8):
+ * Tools for call/SMS interception + number OSINT + the single shared «Неизвестные входящие»
+ * chat that collects every unknown-number event (update.md §2.7/§8):
  * [number_osint], [number_profile], [auto_number_chat_status], [auto_number_chat_toggle],
  * [unknown_numbers_list].
  *
@@ -139,11 +140,11 @@ class InterceptToolsHandler(
                     val tracked = store.all().take(limit)
                     val lines = ArrayList<String>()
                     if (tracked.isEmpty()) {
-                        lines.add("Незнакомых номеров пока нет: авто-чат ещё не создавался.")
+                        lines.add("Незнакомых номеров пока нет: в чат «Неизвестные входящие» ещё ничего не записано.")
                     } else {
                         tracked.forEach {
                             lines.add(
-                                "${it.number} → чат ${it.chatId} | событие: ${it.lastEventKind} | " +
+                                "${it.number} | событие: ${it.lastEventKind} | " +
                                     "последнее: ${it.lastEventAt}"
                             )
                         }
